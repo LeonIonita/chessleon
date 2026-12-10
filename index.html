@@ -21,6 +21,9 @@
     <!-- Chess.js (Logica jocului de șah) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
+    <!-- PeerJS (Multiplayer direct între jucători fără configurare server) -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
     <style>
         :root {
             --light-sq: #ebecd0;
@@ -178,12 +181,38 @@
             <button class="btn-back w-full py-3 mt-4 bg-green-600 hover:bg-green-500 rounded-xl font-bold text-white transition">Salvează și Înapoi</button>
         </div>
 
-        <!-- Ecran Căutare Adversar (Matchmaking) -->
+        <!-- Ecran Căutare Adversar (Matchmaking Firebase) -->
         <div id="matchmaking-ui" class="flex-1 flex flex-col justify-center items-center space-y-4 hidden">
             <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-green-500 mb-2"></div>
             <h2 class="text-xl font-semibold">Căutare Adversar...</h2>
             <p class="text-gray-400 text-sm text-center">Ești în coada de așteptare. Meciul va începe automat când se conectează cineva.</p>
             <button id="btn-cancel-search" class="mt-4 px-5 py-2.5 bg-gray-700 hover:bg-gray-600 rounded-xl text-sm font-semibold text-gray-200 transition">Anulează</button>
+        </div>
+
+        <!-- Ecran Joacă Online cu Prieten (Cod Cameră - Fără Server) -->
+        <div id="peer-lobby-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
+            <h2 class="text-xl font-bold text-center">Joacă Online</h2>
+            
+            <div class="bg-gray-800 p-4 rounded-xl border border-gray-700 space-y-3">
+                <p class="text-xs text-gray-300 text-center">Creează o cameră și trimite codul unui prieten:</p>
+                <button id="btn-create-room" class="btn-green w-full py-3 rounded-xl font-bold text-sm shadow-md">Creează Cameră (Alb)</button>
+                <div id="room-code-box" class="hidden text-center space-y-2 pt-2 border-t border-gray-700">
+                    <div class="text-xs text-gray-400">Codul tău de cameră:</div>
+                    <div class="flex items-center justify-center space-x-2">
+                        <span id="room-code-display" class="text-2xl font-mono font-bold tracking-widest text-green-400 bg-gray-900 px-4 py-1.5 rounded-lg border border-green-500/40">----</span>
+                        <button id="btn-copy-code" class="p-2.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-xs font-semibold text-white transition" title="Copiază codul">Copiază</button>
+                    </div>
+                    <p id="peer-wait-msg" class="text-xs text-amber-300 animate-pulse">Se așteaptă conectarea adversarului...</p>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 p-4 rounded-xl border border-gray-700 space-y-3">
+                <p class="text-xs text-gray-300 text-center">Sau introdu codul primit de la prieten:</p>
+                <input id="input-room-code" type="text" maxlength="4" inputmode="numeric" placeholder="Ex: 4821" class="w-full p-3 bg-gray-900 border border-gray-600 rounded-xl text-center text-lg font-mono tracking-widest text-white focus:outline-none focus:border-green-500" />
+                <button id="btn-join-room" class="w-full py-3 bg-blue-600 hover:bg-blue-500 rounded-xl font-bold text-sm text-white transition shadow-md">Intră în Cameră (Negru)</button>
+            </div>
+
+            <button id="btn-cancel-peer" class="w-full py-3 bg-gray-700 hover:bg-gray-600 rounded-xl font-bold text-sm text-white transition">Înapoi la Meniu</button>
         </div>
 
         <!-- Panou Info în Timpul unui Puzzle -->
@@ -239,20 +268,36 @@
         import { getFirestore, doc, getDocs, updateDoc, addDoc, onSnapshot, collection, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // --- INIȚIALIZARE SIGURĂ FIREBASE ---
+        // Opțional: pentru matchmaking automat pe GitHub Pages, completează datele tale Firebase:
+        const customFirebaseConfig = {
+            apiKey: "PUNE_AICI_API_KEY",
+            authDomain: "PUNE_AICI_AUTH_DOMAIN",
+            projectId: "PUNE_AICI_PROJECT_ID",
+            storageBucket: "PUNE_AICI_STORAGE_BUCKET",
+            messagingSenderId: "PUNE_AICI_SENDER_ID",
+            appId: "PUNE_AICI_APP_ID"
+        };
+
         let app, db, auth;
         let isOnlineAvailable = false;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'github-pages-chess';
 
         try {
+            let activeConfig = null;
             if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-                const firebaseConfig = JSON.parse(__firebase_config);
-                app = initializeApp(firebaseConfig);
+                activeConfig = JSON.parse(__firebase_config);
+            } else if (customFirebaseConfig.apiKey && customFirebaseConfig.apiKey !== "PUNE_AICI_API_KEY") {
+                activeConfig = customFirebaseConfig;
+            }
+
+            if (activeConfig) {
+                app = initializeApp(activeConfig);
                 db = getFirestore(app);
                 auth = getAuth(app);
                 isOnlineAvailable = true;
             }
         } catch (e) {
-            console.warn("Rulează în modul local (GitHub Pages):", e);
+            console.warn("Rulează în modul local / PeerJS:", e);
             isOnlineAvailable = false;
         }
 
@@ -265,10 +310,12 @@
         let gameUnsubscribe = null;
         let isSearching = false;
 
-        let gameMode = 'online'; // 'online', 'bot', 'puzzle'
+        let gameMode = 'online'; // 'online', 'peer', 'bot', 'puzzle'
         let botLevel = 'easy';
         let currentPuzzleIndex = 0;
         let currentPuzzleStep = 0;
+        let peer = null;
+        let peerConn = null;
 
         // Listă de puzzle-uri
         const puzzles = [
@@ -318,7 +365,10 @@
             puzzleMenu: document.getElementById('puzzle-ui'),
             customizeMenu: document.getElementById('customize-ui'),
             matchmaking: document.getElementById('matchmaking-ui'),
+            peerLobby: document.getElementById('peer-lobby-ui'),
             gameInfo: document.getElementById('game-info-ui'),
+            puzzleInfo: document.getElementById('puzzle-info'),
+            puzzleDesc: document.getElementById('puzzle-desc'),
             
             btnPlayOnline: document.getElementById('btn-play-online'),
             btnPlayBot: document.getElementById('btn-play-bot'),
@@ -331,90 +381,77 @@
             pieceThemeSelect: document.getElementById('piece-theme-select'),
             
             btnCancelSearch: document.getElementById('btn-cancel-search'),
+            btnCreateRoom: document.getElementById('btn-create-room'),
+            btnJoinRoom: document.getElementById('btn-join-room'),
+            btnCancelPeer: document.getElementById('btn-cancel-peer'),
+            btnCopyCode: document.getElementById('btn-copy-code'),
+            roomCodeBox: document.getElementById('room-code-box'),
+            roomCodeDisplay: document.getElementById('room-code-display'),
+            peerWaitMsg: document.getElementById('peer-wait-msg'),
+            inputRoomCode: document.getElementById('input-room-code'),
             btnLeaveGame: document.getElementById('btn-leave-game'),
+            
             turnIndicator: document.getElementById('turn-indicator'),
             opponentId: document.getElementById('opponent-id'),
             playerId: document.getElementById('player-id'),
             playerColor: document.getElementById('player-color'),
             boardArea: document.getElementById('board-area'),
-            boardDiv: document.getElementById('board'),
             gameOverModal: document.getElementById('game-over-modal'),
             gameOverTitle: document.getElementById('game-over-title'),
             gameOverReason: document.getElementById('game-over-reason'),
-            btnBackLobby: document.getElementById('btn-back-lobby'),
-            
-            puzzleInfo: document.getElementById('puzzle-info'),
-            puzzleDesc: document.getElementById('puzzle-desc')
+            btnBackLobby: document.getElementById('btn-back-lobby')
         };
 
-        // --- INIȚIALIZARE TABLĂ ȘAH ---
-        function initBoard() {
-            const baseTheme = ['neon', 'retro', 'gold'].includes(currentPieceTheme) ? 'wikipedia' : currentPieceTheme;
-            const pieceUrl = `https://chessboardjs.com/img/chesspieces/${baseTheme}/{piece}.png`;
-            
-            const config = {
-                draggable: true,
-                position: game.fen() === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' ? 'start' : game.fen(),
-                onDragStart: onDragStart,
-                onDrop: onDrop,
-                onSnapEnd: onSnapEnd,
-                pieceTheme: pieceUrl
-            };
-            
-            if (board) board.destroy();
-            board = Chessboard('board', config);
-            window.addEventListener('resize', () => board && board.resize());
-            
-            applyCustomizations();
-        }
-
-        function applyCustomizations() {
-            const root = document.documentElement;
-            root.style.setProperty('--light-sq', boardThemes[currentBoardTheme].light);
-            root.style.setProperty('--dark-sq', boardThemes[currentBoardTheme].dark);
-            
-            ui.boardDiv.className = 'w-full shadow-2xl rounded-lg overflow-hidden border-4 border-gray-800';
-            if (currentPieceTheme === 'neon') ui.boardDiv.classList.add('theme-neon');
-            if (currentPieceTheme === 'retro') ui.boardDiv.classList.add('theme-retro');
-            if (currentPieceTheme === 'gold') ui.boardDiv.classList.add('theme-gold');
-        }
-
-        function enableOfflineModeUI() {
-            isOnlineAvailable = false;
-            ui.authStatus.classList.add('hidden');
-            ui.playerId.textContent = 'Jucător Local';
-            ui.btnPlayOnline.classList.replace('btn-green', 'bg-gray-700');
-            ui.btnPlayOnline.classList.add('opacity-60');
-            ui.btnPlayOnline.querySelector('span').textContent = 'Online (Necesită Server)';
-        }
-
-        // --- INIȚIALIZARE AUTENTIFICARE ---
+        // --- INIȚIALIZARE CU PLASĂ DE SIGURANȚĂ ---
         async function initAuth() {
+            let initialized = false;
+
+            const failsafeTimer = setTimeout(() => {
+                if (!initialized) {
+                    initialized = true;
+                    enableOfflineModeUI();
+                    showLobby();
+                }
+            }, 2000);
+
             if (!isOnlineAvailable) {
+                clearTimeout(failsafeTimer);
+                initialized = true;
                 enableOfflineModeUI();
                 showLobby();
-                initBoard();
                 return;
             }
 
             try {
-                ui.authStatus.textContent = 'Se conectează la server...';
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     await signInWithCustomToken(auth, __initial_auth_token);
                 } else {
                     await signInAnonymously(auth);
                 }
                 user = auth.currentUser;
-                ui.playerId.textContent = user.uid.substring(0, 10) + '...';
-                ui.authStatus.classList.add('hidden');
-                showLobby();
-                initBoard();
+                
+                if (!initialized) {
+                    clearTimeout(failsafeTimer);
+                    initialized = true;
+                    ui.authStatus.classList.add('hidden');
+                    ui.playerId.textContent = `Jucător (${user.uid.substring(0, 6)})`;
+                    showLobby();
+                }
             } catch (error) {
-                console.error("Eroare autentificare:", error);
-                enableOfflineModeUI();
-                showLobby();
-                initBoard();
+                console.warn("Nu s-a putut conecta la Firebase, se activează modul PeerJS/Local:", error);
+                if (!initialized) {
+                    clearTimeout(failsafeTimer);
+                    initialized = true;
+                    enableOfflineModeUI();
+                    showLobby();
+                }
             }
+        }
+
+        function enableOfflineModeUI() {
+            isOnlineAvailable = false;
+            ui.authStatus.classList.add('hidden');
+            ui.playerId.textContent = 'Jucător Local';
         }
 
         // --- NAVIGARE MENIURI ---
@@ -424,6 +461,7 @@
             ui.puzzleMenu.classList.add('hidden');
             ui.customizeMenu.classList.add('hidden');
             ui.matchmaking.classList.add('hidden');
+            ui.peerLobby.classList.add('hidden');
             ui.gameInfo.classList.add('hidden');
             ui.puzzleInfo.classList.add('hidden');
             ui.notifBanner.classList.add('hidden');
@@ -434,8 +472,6 @@
             ui.lobby.classList.remove('hidden');
             ui.boardArea.classList.add('opacity-75', 'pointer-events-none');
             ui.gameOverModal.classList.add('hidden');
-            gameMode = 'online';
-            game.reset();
             if (board) board.position('start');
         }
 
@@ -447,71 +483,250 @@
                 ui.gameInfo.classList.remove('hidden');
             }
             ui.boardArea.classList.remove('opacity-75', 'pointer-events-none');
-            if (board) board.resize();
+            ui.gameOverModal.classList.add('hidden');
+        }
+
+        function setupGameLobby(color, opponentName) {
+            myColor = color;
+            board.orientation(color === 'w' ? 'white' : 'black');
+            ui.playerColor.textContent = color === 'w' ? 'Culoare: Alb' : 'Culoare: Negru';
+            ui.opponentId.textContent = opponentName;
+            showGame(false);
+        }
+
+        function updateStatusUI(gameData) {
+            if (!gameData || gameData.status !== 'playing') return;
+            const isMyTurn = game.turn() === myColor;
+            if (isMyTurn) {
+                ui.turnIndicator.textContent = "Rândul tău!";
+                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-green-600 text-white shadow-md";
+            } else {
+                ui.turnIndicator.textContent = "Rândul adversarului...";
+                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-gray-700 text-gray-300";
+            }
         }
 
         function showGameOver(title, reason) {
+            currentGameId = 'ended';
             ui.gameOverTitle.textContent = title;
             ui.gameOverReason.textContent = reason;
             ui.gameOverModal.classList.remove('hidden');
         }
 
-        // --- 1. MOD MULTIPLAYER ONLINE ---
+        // --- 1A. MOD MULTIPLAYER ONLINE (FIREBASE MATCHMAKING) ---
         async function startMatchmaking() {
-            if (!isOnlineAvailable) {
-                ui.notifBanner.textContent = "Modul Online funcționează doar când site-ul este conectat la o bază de date Firebase. Poți juca oricând cu Robotul sau Puzzle-uri!";
-                ui.notifBanner.classList.remove('hidden');
+            if (!isOnlineAvailable || !user) {
+                openPeerLobby();
                 return;
             }
-            if (!user) return;
 
-            isSearching = true;
             gameMode = 'online';
+            isSearching = true;
             hideAllMenus();
             ui.matchmaking.classList.remove('hidden');
 
             try {
                 const gamesRef = collection(db, 'artifacts', appId, 'public', 'data', 'chess_games');
                 const snapshot = await getDocs(gamesRef);
-                let foundGame = null;
-                
-                snapshot.forEach(docSnap => {
+                let foundDoc = null;
+
+                snapshot.forEach((docSnap) => {
                     const data = docSnap.data();
-                    if (data.status === 'waiting' && data.player1 !== user.uid) {
-                        foundGame = { id: docSnap.id, ...data };
+                    if (data.status === 'waiting' && data.whiteId !== user.uid && !foundDoc) {
+                        foundDoc = docSnap;
                     }
                 });
 
-                if (!isSearching) return;
-
-                if (foundGame) {
-                    myColor = 'b';
-                    currentGameId = foundGame.id;
+                if (foundDoc) {
+                    currentGameId = foundDoc.id;
                     await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), {
-                        player2: user.uid,
+                        blackId: user.uid,
                         status: 'playing'
                     });
-                    setupGameLobby('b', foundGame.player1.substring(0, 10) + '...');
+                    isSearching = false;
+                    game.reset();
+                    board.position('start');
+                    setupGameLobby('b', `Adversar (${foundDoc.data().whiteId.substring(0, 6)})`);
                     listenToGame(currentGameId);
                 } else {
-                    myColor = 'w';
                     const newGame = await addDoc(gamesRef, {
-                        player1: user.uid,
-                        player2: null,
-                        status: 'waiting',
+                        whiteId: user.uid,
+                        blackId: null,
                         fen: 'start',
-                        turn: 'w',
+                        status: 'waiting',
                         winner: null,
-                        createdAt: new Date().toISOString()
+                        reason: '',
+                        createdAt: Date.now()
                     });
                     currentGameId = newGame.id;
-                    setupGameLobby('w', 'Se așteaptă adversar...');
+                    myColor = 'w';
                     listenToGame(currentGameId);
                 }
             } catch (error) {
-                console.error("Eroare matchmaking:", error);
-                showLobby();
+                console.warn("Eroare matchmaking Firebase, se trece la modul cameră directă:", error);
+                isSearching = false;
+                openPeerLobby();
             }
+        }
+
+        function listenToGame(gameId) {
+            const gameDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', gameId);
+            gameUnsubscribe = onSnapshot(gameDocRef, (docSnap) => {
+                if (!docSnap.exists()) return;
+                const data = docSnap.data();
+
+                if (data.status === 'playing') {
+                    if (isSearching) {
+                        isSearching = false;
+                        game.reset();
+                        board.position('start');
+                        const oppId = myColor === 'w' ? data.blackId : data.whiteId;
+                        setupGameLobby(myColor, oppId ? `Adversar (${oppId.substring(0, 6)})` : 'Adversar');
+                    }
+
+                    if (data.fen && data.fen !== 'start' && data.fen !== game.fen()) {
+                        game.load(data.fen);
+                        board.position(game.fen());
+                    }
+                    updateStatusUI(data);
+                } else if (data.status === 'finished') {
+                    let title = "Joc Terminat";
+                    if (data.winner === myColor) title = "Ai Câștigat!";
+                    else if (data.winner && data.winner !== myColor) title = "Ai Pierdut!";
+                    showGameOver(title, data.reason || "Partidă încheiată");
+                }
+            });
+        }
+
+        // --- 1B. MOD ONLINE DIRECT (PEERJS - FĂRĂ SERVER) ---
+        function openPeerLobby() {
+            hideAllMenus();
+            ui.peerLobby.classList.remove('hidden');
+            ui.roomCodeBox.classList.add('hidden');
+            ui.btnCreateRoom.disabled = false;
+            ui.btnCreateRoom.classList.remove('opacity-50');
+            ui.inputRoomCode.value = '';
+        }
+
+        function createPeerRoom() {
+            if (typeof window.Peer === 'undefined') {
+                ui.notifBanner.textContent = "Eroare la încărcarea modulului online. Verifică conexiunea la internet.";
+                ui.notifBanner.classList.remove('hidden');
+                return;
+            }
+
+            if (peer) { peer.destroy(); peer = null; }
+            const code = Math.floor(1000 + Math.random() * 9000).toString();
+            
+            ui.btnCreateRoom.disabled = true;
+            ui.btnCreateRoom.classList.add('opacity-50');
+            ui.roomCodeBox.classList.remove('hidden');
+            ui.roomCodeDisplay.textContent = code;
+            ui.peerWaitMsg.textContent = "Se generează camera...";
+
+            peer = new window.Peer('sah-ro-' + code);
+
+            peer.on('open', () => {
+                ui.peerWaitMsg.textContent = "Trimite codul prietenului! Se așteaptă conectarea...";
+            });
+
+            peer.on('connection', (conn) => {
+                peerConn = conn;
+                myColor = 'w';
+                gameMode = 'peer';
+                setupPeerEvents();
+            });
+
+            peer.on('error', (err) => {
+                if (err.type === 'unavailable-id') {
+                    createPeerRoom();
+                } else {
+                    ui.peerWaitMsg.textContent = "Eroare conexiune. Apasă din nou pe Creează Cameră.";
+                    ui.btnCreateRoom.disabled = false;
+                    ui.btnCreateRoom.classList.remove('opacity-50');
+                }
+            });
+        }
+
+        function joinPeerRoom() {
+            const code = ui.inputRoomCode.value.trim();
+            if (code.length !== 4) {
+                ui.notifBanner.textContent = "Introdu codul din 4 cifre primit de la prietenul tău.";
+                ui.notifBanner.classList.remove('hidden');
+                return;
+            }
+
+            if (peer) { peer.destroy(); peer = null; }
+            ui.notifBanner.textContent = "Se conectează la camera " + code + "...";
+            ui.notifBanner.classList.remove('hidden');
+
+            peer = new window.Peer();
+            peer.on('open', () => {
+                const conn = peer.connect('sah-ro-' + code, { reliable: true });
+                peerConn = conn;
+                myColor = 'b';
+                gameMode = 'peer';
+                setupPeerEvents();
+
+                setTimeout(() => {
+                    if (!peerConn || !peerConn.open) {
+                        ui.notifBanner.textContent = "Nu s-a găsit camera " + code + ". Verifică codul și încearcă din nou.";
+                        ui.notifBanner.classList.remove('hidden');
+                    }
+                }, 8000);
+            });
+
+            peer.on('error', () => {
+                ui.notifBanner.textContent = "Nu s-a putut realiza conexiunea la camera " + code + ".";
+                ui.notifBanner.classList.remove('hidden');
+            });
+        }
+
+        function setupPeerEvents() {
+            if (!peerConn) return;
+
+            peerConn.on('open', () => {
+                ui.notifBanner.classList.add('hidden');
+                currentGameId = 'peer-active';
+                game.reset();
+                board.position('start');
+                setupGameLobby(myColor, 'Prieten Online');
+                updateStatusUI({ status: 'playing' });
+            });
+
+            peerConn.on('data', (data) => {
+                if (data && data.type === 'move') {
+                    game.load(data.fen);
+                    board.position(game.fen());
+                    if (game.game_over()) {
+                        handleGameOverLocal();
+                    } else {
+                        updateStatusUI({ status: 'playing' });
+                    }
+                } else if (data && data.type === 'leave') {
+                    showGameOver("Ai Câștigat!", "Adversarul a părăsit partida.");
+                }
+            });
+
+            peerConn.on('close', () => {
+                if (!game.game_over() && currentGameId !== 'ended') {
+                    showGameOver("Deconectat", "Conexiunea cu adversarul s-a întrerupt.");
+                }
+            });
+        }
+
+        function copyRoomCode() {
+            const code = ui.roomCodeDisplay.textContent;
+            const tempInput = document.createElement('input');
+            tempInput.value = code;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            
+            const origText = ui.btnCopyCode.textContent;
+            ui.btnCopyCode.textContent = "Copiat!";
+            setTimeout(() => { ui.btnCopyCode.textContent = origText; }, 1500);
         }
 
         // --- 2. MOD ROBOT (AI MINIMAX) ---
@@ -519,6 +734,7 @@
             gameMode = 'bot';
             botLevel = level;
             myColor = 'w';
+            currentGameId = 'bot-active';
             game.reset();
             board.position('start');
             
@@ -652,7 +868,7 @@
         }
 
         async function leaveGame() {
-            if (gameMode === 'online' && currentGameId && user && isOnlineAvailable) {
+            if (gameMode === 'online' && currentGameId && currentGameId !== 'ended' && user && isOnlineAvailable) {
                 try {
                     await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), {
                         status: 'finished',
@@ -660,132 +876,117 @@
                         reason: 'Adversarul a abandonat'
                     });
                 } catch (e) { console.error(e); }
+            } else if (gameMode === 'peer' && peerConn && peerConn.open) {
+                try { peerConn.send({ type: 'leave' }); } catch (e) {}
             }
             cleanupGame();
             showLobby();
         }
 
-        function setupGameLobby(color, opponentIdStr) {
-            ui.playerColor.textContent = color === 'w' ? 'Culoare: Alb' : 'Culoare: Negru';
-            ui.playerColor.className = color === 'w'
-                ? 'mt-2 text-xs font-bold inline-block px-2.5 py-1 rounded-md bg-gray-200 text-gray-900'
-                : 'mt-2 text-xs font-bold inline-block px-2.5 py-1 rounded-md bg-gray-900 text-white border border-gray-600';
-            ui.opponentId.textContent = opponentIdStr;
-            board.orientation(color === 'w' ? 'white' : 'black');
-            showGame(false);
-        }
+        async function syncMoveToFirebase() {
+            if (!currentGameId || !isOnlineAvailable) return;
+            const updateData = { fen: game.fen() };
 
-        function listenToGame(gameId) {
-            const gameRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', gameId);
-            if (gameUnsubscribe) gameUnsubscribe();
-            
-            gameUnsubscribe = onSnapshot(gameRef, (docSnap) => {
-                if (!docSnap.exists()) {
-                    showGameOver("Joc Anulat", "Adversarul a părăsit partida.");
-                    return;
+            if (game.game_over()) {
+                updateData.status = 'finished';
+                if (game.in_checkmate()) {
+                    updateData.winner = myColor;
+                    updateData.reason = 'Șah Mat';
+                } else if (game.in_stalemate()) {
+                    updateData.winner = 'draw';
+                    updateData.reason = 'Pat (Remiză)';
+                } else {
+                    updateData.winner = 'draw';
+                    updateData.reason = 'Remiză';
                 }
-                const data = docSnap.data();
-
-                if (data.status === 'playing') {
-                    const oppId = myColor === 'w' ? data.player2 : data.player1;
-                    if (oppId) ui.opponentId.textContent = oppId.substring(0, 10) + '...';
-                }
-
-                if (data.fen && data.fen !== game.fen()) {
-                    if (data.fen === 'start') {
-                        game.reset();
-                        board.position('start');
-                    } else {
-                        game.load(data.fen);
-                        board.position(game.fen());
-                    }
-                }
-
-                updateStatusUI(data);
-
-                if (data.status === 'finished') {
-                    const title = data.winner === myColor ? "Ai Câștigat!" : (data.winner === 'draw' ? "Remiză" : "Ai Pierdut");
-                    showGameOver(title, data.reason || "Joc Încheiat");
-                }
-            }, (error) => console.error(error));
-        }
-
-        function updateStatusUI(data) {
-            if (data.status === 'waiting') {
-                ui.turnIndicator.textContent = "Așteptare adversar...";
-                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-yellow-600/20 text-yellow-400 border border-yellow-600/50";
-                return;
-            }
-            if (data.status === 'finished') {
-                ui.turnIndicator.textContent = "Joc Terminat";
-                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-gray-700 text-gray-300";
-                return;
             }
 
-            if (game.turn() === myColor) {
-                ui.turnIndicator.textContent = "Rândul Tău";
-                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-green-600/20 text-green-400 border border-green-600/50";
-            } else {
-                ui.turnIndicator.textContent = "Rândul Adversarului";
-                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-gray-700 text-gray-300 border border-gray-600";
+            try {
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), updateData);
+            } catch (e) {
+                console.error("Eroare sincronizare mutare:", e);
             }
         }
 
-        // --- INTERACȚIUNE MUTĂRI PE TABLĂ ---
+        function cleanupGame() {
+            if (gameUnsubscribe) {
+                gameUnsubscribe();
+                gameUnsubscribe = null;
+            }
+            if (peerConn) {
+                try { peerConn.close(); } catch (e) {}
+                peerConn = null;
+            }
+            if (peer) {
+                try { peer.destroy(); } catch (e) {}
+                peer = null;
+            }
+            currentGameId = null;
+            game.reset();
+            if (board) board.position('start');
+        }
+
+        // --- LOGICA TABLEI (CHESSBOARD.JS) ---
         function onDragStart(source, piece) {
             if (game.game_over()) return false;
-            if (gameMode === 'online' && !currentGameId) return false;
-            
-            if ((game.turn() === 'w' && piece.search(/^b/) !== -1) ||
-                (game.turn() === 'b' && piece.search(/^w/) !== -1) ||
-                (game.turn() !== myColor)) {
+            if (game.turn() !== myColor) return false;
+            if ((myColor === 'w' && piece.search(/^b/) !== -1) ||
+                (myColor === 'b' && piece.search(/^w/) !== -1)) {
                 return false;
             }
+            return true;
         }
 
         function onDrop(source, target) {
-            // Logica pentru Puzzle
+            const move = game.move({
+                from: source,
+                to: target,
+                promotion: 'q'
+            });
+
+            if (move === null) return 'snapback';
+
             if (gameMode === 'puzzle') {
                 const pz = puzzles[currentPuzzleIndex];
-                const expectedMove = pz.sequence[currentPuzzleStep];
-                
-                const move = game.move({ from: source, to: target, promotion: 'q' });
-                if (move === null) return 'snapback';
+                const expected = pz.sequence[currentPuzzleStep];
 
-                if (move.from === expectedMove.from && move.to === expectedMove.to) {
+                if (expected && move.from === expected.from && move.to === expected.to) {
                     currentPuzzleStep++;
                     if (currentPuzzleStep >= pz.sequence.length) {
-                        setTimeout(() => showGameOver("Puzzle Rezolvat!", "Excelent! Ai găsit soluția corectă."), 300);
-                    } else {
+                        ui.puzzleDesc.textContent = "Felicitări! Ai rezolvat puzzle-ul!";
+                        ui.puzzleDesc.className = "text-sm font-bold text-green-400";
                         setTimeout(() => {
-                            const respMove = pz.sequence[currentPuzzleStep];
-                            game.move({ from: respMove.from, to: respMove.to, promotion: 'q' });
+                            showGameOver("Puzzle Rezolvat!", "Ai găsit mutarea câștigătoare!");
+                        }, 600);
+                    } else {
+                        ui.puzzleDesc.textContent = "Mutare corectă! Continuă...";
+                        ui.puzzleDesc.className = "text-sm font-bold text-green-400";
+                        const reply = pz.sequence[currentPuzzleStep];
+                        setTimeout(() => {
+                            game.move({ from: reply.from, to: reply.to, promotion: 'q' });
                             board.position(game.fen());
                             currentPuzzleStep++;
-                            if (currentPuzzleStep >= pz.sequence.length) {
-                                setTimeout(() => showGameOver("Puzzle Rezolvat!", "Excelent! Ai găsit soluția corectă."), 300);
-                            }
-                        }, 450);
+                        }, 400);
                     }
                 } else {
                     game.undo();
-                    ui.puzzleDesc.textContent = "Mutare greșită! Mai încearcă.";
-                    ui.puzzleDesc.className = 'text-sm font-bold text-red-400';
-                    setTimeout(() => {
-                        ui.puzzleDesc.textContent = pz.description;
-                        ui.puzzleDesc.className = 'text-sm font-semibold text-gray-200';
-                    }, 1500);
+                    ui.puzzleDesc.textContent = "Mutare greșită! Încearcă din nou.";
+                    ui.puzzleDesc.className = "text-sm font-bold text-red-400";
                     return 'snapback';
                 }
                 return;
             }
 
-            // Logica pentru Online / Robot
-            const move = game.move({ from: source, to: target, promotion: 'q' });
-            if (move === null) return 'snapback';
-
             if (gameMode === 'online') {
                 syncMoveToFirebase();
+            } else if (gameMode === 'peer') {
+                if (peerConn && peerConn.open) {
+                    peerConn.send({ type: 'move', fen: game.fen() });
+                }
+                updateStatusUI({ status: 'playing' });
+                if (game.game_over()) {
+                    handleGameOverLocal();
+                }
             } else if (gameMode === 'bot') {
                 updateStatusUI({ status: 'playing' });
                 if (game.game_over()) {
@@ -800,100 +1001,101 @@
             board.position(game.fen());
         }
 
-        async function syncMoveToFirebase() {
-            if (!currentGameId || !user || !isOnlineAvailable) return;
-            const fen = game.fen();
-            let status = 'playing', winner = null, reason = null;
-
-            if (game.game_over()) {
-                status = 'finished';
-                if (game.in_checkmate()) {
-                    winner = myColor;
-                    reason = 'Șah Mat';
-                } else {
-                    winner = 'draw';
-                    reason = 'Remiză';
-                }
-            }
-
-            try {
-                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), {
-                    fen: fen,
-                    turn: game.turn(),
-                    status: status,
-                    winner: winner,
-                    reason: reason,
-                    lastUpdated: new Date().toISOString()
-                });
-            } catch (e) { console.error("Eroare sincronizare mutare:", e); }
+        // --- PERSONALIZARE TABLĂ ȘI PIESE ---
+        function applyBoardTheme(themeKey) {
+            currentBoardTheme = themeKey;
+            const theme = boardThemes[themeKey] || boardThemes.default;
+            document.documentElement.style.setProperty('--light-sq', theme.light);
+            document.documentElement.style.setProperty('--dark-sq', theme.dark);
         }
 
-        function cleanupGame() {
-            if (gameUnsubscribe) {
-                gameUnsubscribe();
-                gameUnsubscribe = null;
-            }
-            currentGameId = null;
-            game.reset();
-            if (board) board.position('start');
+        function applyPieceTheme(themeKey) {
+            currentPieceTheme = themeKey;
+            const boardEl = document.getElementById('board');
+            boardEl.classList.remove('theme-neon', 'theme-retro', 'theme-gold');
+            if (themeKey === 'neon') boardEl.classList.add('theme-neon');
+            if (themeKey === 'retro') boardEl.classList.add('theme-retro');
+            if (themeKey === 'gold') boardEl.classList.add('theme-gold');
+
+            const currentPos = board ? board.position() : 'start';
+            initBoard(currentPos);
+        }
+
+        function initBoard(position = 'start') {
+            const themeFolder = (currentPieceTheme === 'alpha') ? 'alpha' : 'wikipedia';
+            board = window.Chessboard('board', {
+                draggable: true,
+                position: position,
+                orientation: myColor === 'w' ? 'white' : 'black',
+                pieceTheme: `https://chessboardjs.com/img/chesspieces/${themeFolder}/{piece}.png`,
+                onDragStart: onDragStart,
+                onDrop: onDrop,
+                onSnapEnd: onSnapEnd
+            });
         }
 
         // --- EVENIMENTE BUTOANE ---
         ui.btnPlayOnline.addEventListener('click', startMatchmaking);
-        
         ui.btnPlayBot.addEventListener('click', () => {
             hideAllMenus();
             ui.botSetup.classList.remove('hidden');
         });
-        
         ui.btnPuzzles.addEventListener('click', () => {
             hideAllMenus();
             ui.puzzleMenu.classList.remove('hidden');
         });
-        
         ui.btnCustomize.addEventListener('click', () => {
             hideAllMenus();
             ui.customizeMenu.classList.remove('hidden');
-            // Arată tabla clar în timpul personalizării pentru previzualizare
-            ui.boardArea.classList.remove('opacity-75');
         });
 
-        ui.btnBacks.forEach(btn => btn.addEventListener('click', showLobby));
+        ui.btnBacks.forEach(btn => {
+            btn.addEventListener('click', () => {
+                cleanupGame();
+                showLobby();
+            });
+        });
 
-        ui.botBtns.forEach(btn => btn.addEventListener('click', (e) => {
-            startBotGame(e.currentTarget.dataset.level);
-        }));
+        ui.botBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                startBotGame(btn.dataset.level);
+            });
+        });
 
-        ui.puzzleBtns.forEach(btn => btn.addEventListener('click', (e) => {
-            startPuzzle(parseInt(e.currentTarget.dataset.index, 10));
-        }));
+        ui.puzzleBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                startPuzzle(parseInt(btn.dataset.index, 10));
+            });
+        });
 
         ui.boardThemeSelect.addEventListener('change', (e) => {
-            currentBoardTheme = e.target.value;
-            applyCustomizations();
+            applyBoardTheme(e.target.value);
         });
 
         ui.pieceThemeSelect.addEventListener('change', (e) => {
-            currentPieceTheme = e.target.value;
-            initBoard();
+            applyPieceTheme(e.target.value);
         });
 
         ui.btnCancelSearch.addEventListener('click', cancelSearch);
+        ui.btnCreateRoom.addEventListener('click', createPeerRoom);
+        ui.btnJoinRoom.addEventListener('click', joinPeerRoom);
+        ui.btnCopyCode.addEventListener('click', copyRoomCode);
+        ui.btnCancelPeer.addEventListener('click', () => {
+            cleanupGame();
+            showLobby();
+        });
         ui.btnLeaveGame.addEventListener('click', leaveGame);
         ui.btnBackLobby.addEventListener('click', () => {
             cleanupGame();
             showLobby();
         });
 
-        // Siguranță suplimentară la pornire
-        setTimeout(() => {
-            if (!ui.authStatus.classList.contains('hidden')) {
-                enableOfflineModeUI();
-                showLobby();
-                initBoard();
-            }
-        }, 1500);
+        window.addEventListener('resize', () => {
+            if (board) board.resize();
+        });
 
+        // Pornire aplicație
+        initBoard('start');
         initAuth();
     </script>
 </body>
