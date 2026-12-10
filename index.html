@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ro">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,187 +8,255 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     
-    <!-- jQuery (Required for Chessboard.js) -->
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- jQuery (Necesar pentru Chessboard.js) -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     
-    <!-- Chessboard.js CSS and JS -->
+    <!-- Chessboard.js CSS și JS -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
     
-    <!-- Chess.js -->
+    <!-- Chess.js (Logica jocului de șah) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 
     <style>
-        body { background-color: #312e2b; color: #fff; font-family: 'Inter', sans-serif; }
-        .board-container { max-width: 600px; width: 100%; margin: 0 auto; }
-        .sidebar { background-color: #262421; }
-        .btn-green { background-color: #81b64c; color: white; transition: background-color 0.2s; }
-        .btn-green:hover { background-color: #95c85d; }
-        .status-badge { background-color: #1a1918; padding: 4px 8px; border-radius: 4px; font-size: 0.875rem; color: #a3a3a3; }
-        
-        /* Customizing chessboard to fit dark theme slightly better */
-        .white-1e1d7 { background-color: #ebecd0; }
-        .black-3c85d { background-color: #739552; }
-        
-        .theme-neon .piece-417db { filter: drop-shadow(0 0 5px #0ff) drop-shadow(0 0 10px #0ff) saturate(2); }
-        .theme-retro .piece-417db { filter: sepia(0.8) hue-rotate(-15deg) contrast(1.2); }
+        :root {
+            --light-sq: #ebecd0;
+            --dark-sq: #739552;
+        }
+
+        body {
+            background-color: #312e2b;
+            color: #fff;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .board-container {
+            max-width: 560px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        #board {
+            touch-action: none; /* Previne scroll-ul pe telefon când muți piesele */
+        }
+
+        .sidebar {
+            background-color: #262421;
+        }
+
+        .btn-green {
+            background-color: #81b64c;
+            color: white;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .btn-green:hover {
+            background-color: #95c85d;
+        }
+        .btn-green:active {
+            transform: scale(0.98);
+        }
+
+        /* Culorile pătratelor tablei controlate prin variabile CSS */
+        .white-1e1d7 {
+            background-color: var(--light-sq) !important;
+            color: var(--dark-sq) !important;
+        }
+        .black-3c85d {
+            background-color: var(--dark-sq) !important;
+            color: var(--light-sq) !important;
+        }
+
+        /* Teme personalizate pentru piese */
+        .theme-neon .piece-417db {
+            filter: drop-shadow(0 0 4px #00f3ff) drop-shadow(0 0 8px #00f3ff) saturate(2.2);
+        }
+        .theme-retro .piece-417db {
+            filter: sepia(0.85) hue-rotate(-15deg) contrast(1.25);
+        }
+        .theme-gold .piece-417db {
+            filter: sepia(1) saturate(3) hue-rotate(5deg) brightness(1.05);
+        }
     </style>
 </head>
-<body class="h-screen w-screen flex flex-col md:flex-row overflow-hidden">
+<body class="min-h-screen w-screen flex flex-col md:flex-row overflow-x-hidden">
 
-    <!-- Sidebar / Matchmaking UI -->
-    <div class="sidebar w-full md:w-80 h-auto md:h-full p-6 flex flex-col shadow-lg z-10">
-        <div class="flex items-center space-x-3 mb-8">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-green-500" viewBox="0 0 20 20" fill="currentColor">
-                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v2H7a1 1 0 100 2h2v2a1 1 0 102 0v-2h2a1 1 0 100-2h-2V7z" clip-rule="evenodd" />
-            </svg>
+    <!-- Panoul Lateral (Meniu și Stare Joc) -->
+    <div class="sidebar w-full md:w-80 md:min-h-screen p-5 flex flex-col shadow-xl z-10">
+        <!-- Logo / Titlu -->
+        <div class="flex items-center space-x-3 mb-6">
+            <div class="bg-green-600/20 p-2 rounded-xl border border-green-500/30">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7 text-green-500" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M19 22H5v-2h14v2M17.16 8.26A4.96 4.96 0 0 0 18 5.5C18 3.01 15.99 1 13.5 1c-1.76 0-3.28 1.01-4.03 2.5H7v2h2.05c.14.69.43 1.33.83 1.88L7 12v3h10v-3l-2.84-3.74Z"/>
+                </svg>
+            </div>
             <h1 class="text-2xl font-bold tracking-tight text-white">Chess Online</h1>
         </div>
 
-        <div id="auth-status" class="mb-6 text-sm text-gray-400">Connecting to server...</div>
+        <!-- Mesaj Status Conexiune / Notificări -->
+        <div id="auth-status" class="mb-4 text-sm text-gray-400 bg-gray-800/80 p-3 rounded-lg">
+            Se inițializează jocul...
+        </div>
 
-        <div id="lobby-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
-            <button id="btn-play-online" class="btn-green w-full py-3 rounded-lg font-bold text-lg shadow-md flex items-center justify-center space-x-2">
+        <div id="notification-banner" class="mb-4 text-xs text-amber-300 bg-amber-900/40 border border-amber-600/40 p-3 rounded-lg hidden"></div>
+
+        <!-- Meniul Principal (Lobby) -->
+        <div id="lobby-ui" class="flex-1 flex flex-col justify-center space-y-3 hidden">
+            <button id="btn-play-online" class="btn-green w-full py-3.5 px-4 rounded-xl font-bold text-base shadow-md flex items-center justify-center space-x-2">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
                 </svg>
                 <span>Joacă Online</span>
             </button>
-            <button id="btn-play-bot" class="w-full py-3 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold text-lg shadow-md text-white transition flex items-center justify-center space-x-2">
+
+            <button id="btn-play-bot" class="w-full py-3.5 px-4 bg-gray-700 hover:bg-gray-600 rounded-xl font-bold text-base shadow-md text-white transition flex items-center justify-center space-x-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
                 <span>Joacă cu Robotul</span>
             </button>
-            <button id="btn-puzzles" class="w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-lg font-bold text-lg shadow-md text-white transition flex items-center justify-center space-x-2">
-                <span>Puzzle-uri</span>
+
+            <button id="btn-puzzles" class="w-full py-3.5 px-4 bg-purple-700 hover:bg-purple-600 rounded-xl font-bold text-base shadow-md text-white transition flex items-center justify-center space-x-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-purple-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
+                </svg>
+                <span>Puzzle-uri Șah</span>
             </button>
-            <button id="btn-customize" class="w-full py-3 bg-blue-700 hover:bg-blue-600 rounded-lg font-bold text-lg shadow-md text-white transition flex items-center justify-center space-x-2">
+
+            <button id="btn-customize" class="w-full py-3.5 px-4 bg-blue-700 hover:bg-blue-600 rounded-xl font-bold text-base shadow-md text-white transition flex items-center justify-center space-x-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
+                </svg>
                 <span>Personalizare</span>
             </button>
         </div>
 
-        <!-- Bot Setup UI -->
-        <div id="bot-setup-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
-            <h2 class="text-xl font-bold text-center mb-4">Alege Dificultatea</h2>
-            <button class="bot-level-btn btn-green w-full py-3 rounded-lg font-bold text-lg" data-level="easy">Ușor (Aleatoriu)</button>
-            <button class="bot-level-btn w-full py-3 bg-yellow-600 hover:bg-yellow-500 rounded-lg font-bold text-lg text-white" data-level="medium">Mediu</button>
-            <button class="bot-level-btn w-full py-3 bg-red-600 hover:bg-red-500 rounded-lg font-bold text-lg text-white" data-level="hard">Greu</button>
-            <button class="btn-back w-full py-3 mt-4 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold text-white">Înapoi</button>
+        <!-- Meniu Alegere Dificultate Robot -->
+        <div id="bot-setup-ui" class="flex-1 flex flex-col justify-center space-y-3 hidden">
+            <h2 class="text-xl font-bold text-center mb-2">Alege Dificultatea</h2>
+            <button class="bot-level-btn btn-green w-full py-3 rounded-xl font-bold text-base" data-level="easy">Ușor (Începător)</button>
+            <button class="bot-level-btn w-full py-3 bg-yellow-600 hover:bg-yellow-500 rounded-xl font-bold text-base text-white transition" data-level="medium">Mediu (Intermediar)</button>
+            <button class="bot-level-btn w-full py-3 bg-red-600 hover:bg-red-500 rounded-xl font-bold text-base text-white transition" data-level="hard">Greu (Avansat)</button>
+            <button class="btn-back w-full py-3 mt-4 bg-gray-700 hover:bg-gray-600 rounded-xl font-bold text-white transition">Înapoi la Meniu</button>
         </div>
 
-        <!-- Puzzle Menu UI -->
-        <div id="puzzle-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
-            <h2 class="text-xl font-bold text-center mb-4">Selectează Puzzle</h2>
-            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-lg font-bold text-white" data-index="0">Mat în 1 (Bază)</button>
-            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-lg font-bold text-white" data-index="1">Mat în 1 (Școlarului)</button>
-            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-lg font-bold text-white" data-index="2">Furculiță Cal</button>
-            <button class="btn-back w-full py-3 mt-4 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold text-white">Înapoi</button>
+        <!-- Meniu Selectare Puzzle -->
+        <div id="puzzle-ui" class="flex-1 flex flex-col justify-center space-y-3 hidden">
+            <h2 class="text-xl font-bold text-center mb-2">Selectează Puzzle</h2>
+            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-xl font-bold text-white transition" data-index="0">1. Mat în 1 (Turn)</button>
+            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-xl font-bold text-white transition" data-index="1">2. Matul Școlarului</button>
+            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-xl font-bold text-white transition" data-index="2">3. Furculiță cu Calul</button>
+            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-xl font-bold text-white transition" data-index="3">4. Mat pe Ultima Linie</button>
+            <button class="btn-back w-full py-3 mt-4 bg-gray-700 hover:bg-gray-600 rounded-xl font-bold text-white transition">Înapoi la Meniu</button>
         </div>
 
-        <!-- Customize Menu UI -->
+        <!-- Meniu Personalizare Tablă și Piese -->
         <div id="customize-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
-            <h2 class="text-xl font-bold text-center mb-4">Personalizare Tablă</h2>
+            <h2 class="text-xl font-bold text-center mb-2">Personalizare</h2>
             <div>
-                <label class="block text-sm text-gray-400 mb-1">Culoare Tablă</label>
-                <select id="board-theme-select" class="w-full p-2 bg-gray-800 border border-gray-600 rounded text-white">
-                    <option value="default">Verde Clasic</option>
-                    <option value="wood">Lemn</option>
+                <label class="block text-sm text-gray-300 font-semibold mb-1.5">Culoare Tablă</label>
+                <select id="board-theme-select" class="w-full p-3 bg-gray-800 border border-gray-600 rounded-xl text-white focus:outline-none focus:border-green-500">
+                    <option value="default">Verde Clasic (Chess.com)</option>
+                    <option value="wood">Lemn Clasic</option>
                     <option value="midnight">Albastru Midnight</option>
-                    <option value="emerald">Smarald</option>
+                    <option value="emerald">Smarald Închis</option>
+                    <option value="purple">Violet Regal</option>
                 </select>
             </div>
             <div>
-                <label class="block text-sm text-gray-400 mb-1">Stil Piese</label>
-                <select id="piece-theme-select" class="w-full p-2 bg-gray-800 border border-gray-600 rounded text-white">
-                    <option value="wikipedia">Standard (Wikipedia)</option>
-                    <option value="alpha">Alpha</option>
-                    <option value="neon">Filtru Neon</option>
-                    <option value="retro">Filtru Retro</option>
+                <label class="block text-sm text-gray-300 font-semibold mb-1.5">Stil Piese</label>
+                <select id="piece-theme-select" class="w-full p-3 bg-gray-800 border border-gray-600 rounded-xl text-white focus:outline-none focus:border-green-500">
+                    <option value="wikipedia">Standard (Clasic)</option>
+                    <option value="alpha">Modern (Alpha)</option>
+                    <option value="neon">Neon Cyberpunk</option>
+                    <option value="retro">Sepia / Retro</option>
+                    <option value="gold">Auriu Regal</option>
                 </select>
             </div>
-            <button class="btn-back w-full py-3 mt-4 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold text-white">Înapoi</button>
+            <button class="btn-back w-full py-3 mt-4 bg-green-600 hover:bg-green-500 rounded-xl font-bold text-white transition">Salvează și Înapoi</button>
         </div>
 
-        <!-- Matchmaking UI -->
+        <!-- Ecran Căutare Adversar (Matchmaking) -->
         <div id="matchmaking-ui" class="flex-1 flex flex-col justify-center items-center space-y-4 hidden">
-            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-green-500 mb-4"></div>
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-green-500 mb-2"></div>
             <h2 class="text-xl font-semibold">Căutare Adversar...</h2>
-            <p class="text-gray-400 text-center">Te rugăm să aștepți până găsim un meci.</p>
-            <button id="btn-cancel-search" class="mt-6 px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm text-gray-300 transition">Anulează</button>
+            <p class="text-gray-400 text-sm text-center">Ești în coada de așteptare. Meciul va începe automat când se conectează cineva.</p>
+            <button id="btn-cancel-search" class="mt-4 px-5 py-2.5 bg-gray-700 hover:bg-gray-600 rounded-xl text-sm font-semibold text-gray-200 transition">Anulează</button>
         </div>
 
-        <!-- Puzzle Info UI -->
-        <div id="puzzle-info" class="flex-1 flex flex-col hidden space-y-6 justify-center">
-            <div class="bg-gray-800 p-4 rounded-lg text-center">
+        <!-- Panou Info în Timpul unui Puzzle -->
+        <div id="puzzle-info" class="flex-1 flex flex-col hidden space-y-5 justify-center">
+            <div class="bg-gray-800 p-4 rounded-xl border border-purple-500/30 text-center">
                 <h3 class="text-lg font-bold text-purple-400 mb-2">Mod Puzzle</h3>
-                <p id="puzzle-desc" class="text-sm font-semibold text-gray-300">Găsește cea mai bună mutare.</p>
+                <p id="puzzle-desc" class="text-sm font-semibold text-gray-200">Găsește cea mai bună mutare.</p>
             </div>
-            <button class="btn-back w-full py-3 bg-red-600 hover:bg-red-700 rounded-lg font-bold text-white transition mt-auto">Renunță / Înapoi</button>
+            <button class="btn-back w-full py-3 bg-red-600 hover:bg-red-700 rounded-xl font-bold text-white transition mt-auto">Înapoi la Meniu</button>
         </div>
 
-        <div id="game-info-ui" class="flex-1 flex flex-col hidden space-y-6">
-            <div class="bg-gray-800 p-4 rounded-lg">
+        <!-- Panou Info în Timpul unui Meci (Online sau Robot) -->
+        <div id="game-info-ui" class="flex-1 flex flex-col hidden space-y-4">
+            <div class="bg-gray-800 p-4 rounded-xl">
                 <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Adversar</div>
-                <div id="opponent-id" class="font-bold text-lg text-white">Se așteaptă...</div>
+                <div id="opponent-id" class="font-bold text-base text-white truncate">Se așteaptă...</div>
             </div>
 
-            <div id="turn-indicator" class="text-center p-3 rounded-lg font-bold text-lg bg-gray-700 text-gray-300">
+            <div id="turn-indicator" class="text-center p-3 rounded-xl font-bold text-base bg-gray-700 text-gray-300">
                 Așteptare
             </div>
 
-            <div class="bg-gray-800 p-4 rounded-lg">
+            <div class="bg-gray-800 p-4 rounded-xl">
                 <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Tu</div>
-                <div id="player-id" class="font-bold text-lg text-white">Jucător</div>
-                <div id="player-color" class="mt-2 text-xs font-bold inline-block px-2 py-1 rounded bg-gray-700 text-white">Culoare: -</div>
+                <div id="player-id" class="font-bold text-base text-white truncate">Jucător</div>
+                <div id="player-color" class="mt-2 text-xs font-bold inline-block px-2.5 py-1 rounded-md bg-gray-700 text-white">Culoare: -</div>
             </div>
 
-            <button id="btn-leave-game" class="w-full py-3 bg-red-600 hover:bg-red-700 rounded-lg font-bold text-white transition mt-auto shadow-lg">Renunță la Meci</button>
+            <button id="btn-leave-game" class="w-full py-3 bg-red-600 hover:bg-red-700 rounded-xl font-bold text-white transition mt-auto shadow-lg">Renunță la Meci</button>
         </div>
-
     </div>
 
-    <!-- Right Side / Board UI -->
-    <div class="flex-1 flex flex-col h-full overflow-y-auto bg-[#312e2b] items-center justify-center p-4">
-        
-        <div id="board-area" class="board-container relative opacity-50 pointer-events-none transition-opacity duration-300">
-            <!-- Game Over Modal Overlay -->
-            <div id="game-over-modal" class="absolute inset-0 bg-black/80 z-20 flex flex-col items-center justify-center rounded-sm hidden backdrop-blur-sm">
-                <h2 id="game-over-title" class="text-4xl font-bold text-white mb-2 drop-shadow-md">Ai Câștigat!</h2>
-                <p id="game-over-reason" class="text-xl text-gray-300 mb-8">Șah Mat</p>
-                <button id="btn-back-lobby" class="btn-green px-8 py-3 rounded-lg font-bold text-xl shadow-lg">Înapoi la Meniu</button>
+    <!-- Zona Tablei de Șah -->
+    <div class="flex-1 flex flex-col min-h-[500px] bg-[#312e2b] items-center justify-center p-4">
+        <div id="board-area" class="board-container relative opacity-75 pointer-events-none transition-opacity duration-300">
+            
+            <!-- Fereastră Final de Joc -->
+            <div id="game-over-modal" class="absolute inset-0 bg-black/85 z-20 flex flex-col items-center justify-center rounded-xl hidden backdrop-blur-sm p-4 text-center">
+                <h2 id="game-over-title" class="text-3xl md:text-4xl font-bold text-white mb-2 drop-shadow-md">Ai Câștigat!</h2>
+                <p id="game-over-reason" class="text-lg md:text-xl text-gray-300 mb-6">Șah Mat</p>
+                <button id="btn-back-lobby" class="btn-green px-8 py-3 rounded-xl font-bold text-lg shadow-lg">Înapoi la Meniu</button>
             </div>
 
-            <!-- The Chessboard -->
-            <div id="board" class="w-full shadow-2xl rounded-sm overflow-hidden border-4 border-gray-800"></div>
+            <!-- Tabla Efectivă -->
+            <div id="board" class="w-full shadow-2xl rounded-lg overflow-hidden border-4 border-gray-800"></div>
         </div>
-
     </div>
 
+    <!-- Logica Aplicației -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, getDocs, updateDoc, addDoc, onSnapshot, collection, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // --- SAFE INITIALIZATION ---
+        // --- INIȚIALIZARE SIGURĂ FIREBASE ---
         let app, db, auth;
         let isOnlineAvailable = false;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'github-pages-chess';
 
         try {
-            // Verificăm dacă baza de date există (pe platforma de dezvoltare)
-            if (typeof __firebase_config !== 'undefined') {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
                 const firebaseConfig = JSON.parse(__firebase_config);
                 app = initializeApp(firebaseConfig);
                 db = getFirestore(app);
                 auth = getAuth(app);
                 isOnlineAvailable = true;
-            } else {
-                throw new Error("Fără configurare Firebase pe GitHub.");
             }
         } catch (e) {
-            console.warn("Modul Online este dezactivat pe GitHub. Funcționează modurile locale.");
+            console.warn("Rulează în modul local (GitHub Pages):", e);
             isOnlineAvailable = false;
         }
 
-        // State variables
+        // --- VARIABILE DE STARE ---
         let user = null;
         let game = new window.Chess();
         let board = null;
@@ -197,30 +265,54 @@
         let gameUnsubscribe = null;
         let isSearching = false;
 
-        // New state variables for Bot, Puzzle and Customization
         let gameMode = 'online'; // 'online', 'bot', 'puzzle'
         let botLevel = 'easy';
         let currentPuzzleIndex = 0;
         let currentPuzzleStep = 0;
-        
+
+        // Listă de puzzle-uri
         const puzzles = [
-            { fen: '8/8/8/8/8/5K2/7R/5k2 w - - 0 1', sequence: [{from:'h2', to:'h1'}], description: 'Mate in 1' },
-            { fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4', sequence: [{from:'f3', to:'f7'}], description: 'Mate in 1 (Scholar)' },
-            { fen: 'r1b1k2r/pppp1ppp/8/4P3/1Q2n3/8/PPP2PPP/RNB1KB1R b KQkq - 0 8', sequence: [{from:'e4', to:'f2'}, {from:'e1', to:'d1'}, {from:'f2', to:'d1'}], description: 'Furculiță Cal (Mută Negrul)' }
+            {
+                fen: '8/8/8/8/8/5K2/7R/5k2 w - - 0 1',
+                sequence: [{ from: 'h2', to: 'h1' }],
+                description: 'Albul mută și dă Mat în 1 mutare!'
+            },
+            {
+                fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
+                sequence: [{ from: 'f3', to: 'f7' }],
+                description: 'Albul mută: găsește Matul Școlarului!'
+            },
+            {
+                fen: 'r1b1k2r/pppp1ppp/8/4P3/1Q2n3/8/PPP2PPP/RNB1KB1R b KQkq - 0 8',
+                sequence: [
+                    { from: 'e4', to: 'f2' },
+                    { from: 'e1', to: 'd1' },
+                    { from: 'f2', to: 'd1' }
+                ],
+                description: 'Negrul mută: dă o furculiță cu calul și capturează dama!'
+            },
+            {
+                fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1',
+                sequence: [{ from: 'd1', to: 'd8' }],
+                description: 'Albul mută: Mat pe ultima linie!'
+            }
         ];
 
-        let boardThemes = {
+        // Teme de culori pentru tablă
+        const boardThemes = {
             default: { light: '#ebecd0', dark: '#739552' },
             wood: { light: '#f0d9b5', dark: '#b58863' },
             midnight: { light: '#c0cdd9', dark: '#4f728c' },
-            emerald: { light: '#e8f3e8', dark: '#2d6a4f' }
+            emerald: { light: '#e8f3e8', dark: '#2d6a4f' },
+            purple: { light: '#e8e0f5', dark: '#6b4c9a' }
         };
         let currentBoardTheme = 'default';
         let currentPieceTheme = 'wikipedia';
 
-        // UI Elements
+        // Referințe Elemente UI
         const ui = {
             authStatus: document.getElementById('auth-status'),
+            notifBanner: document.getElementById('notification-banner'),
             lobby: document.getElementById('lobby-ui'),
             botSetup: document.getElementById('bot-setup-ui'),
             puzzleMenu: document.getElementById('puzzle-ui'),
@@ -255,22 +347,23 @@
             puzzleDesc: document.getElementById('puzzle-desc')
         };
 
-        // Initialize Chessboard
+        // --- INIȚIALIZARE TABLĂ ȘAH ---
         function initBoard() {
-            let pieceUrl = `https://chessboardjs.com/img/chesspieces/${currentPieceTheme === 'neon' || currentPieceTheme === 'retro' ? 'wikipedia' : currentPieceTheme}/{piece}.png`;
+            const baseTheme = ['neon', 'retro', 'gold'].includes(currentPieceTheme) ? 'wikipedia' : currentPieceTheme;
+            const pieceUrl = `https://chessboardjs.com/img/chesspieces/${baseTheme}/{piece}.png`;
             
             const config = {
                 draggable: true,
-                position: 'start',
+                position: game.fen() === 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' ? 'start' : game.fen(),
                 onDragStart: onDragStart,
                 onDrop: onDrop,
                 onSnapEnd: onSnapEnd,
                 pieceTheme: pieceUrl
             };
             
-            if(board) board.destroy();
+            if (board) board.destroy();
             board = Chessboard('board', config);
-            $(window).resize(board.resize);
+            window.addEventListener('resize', () => board && board.resize());
             
             applyCustomizations();
         }
@@ -280,52 +373,51 @@
             root.style.setProperty('--light-sq', boardThemes[currentBoardTheme].light);
             root.style.setProperty('--dark-sq', boardThemes[currentBoardTheme].dark);
             
-            ui.boardDiv.className = 'w-full shadow-2xl rounded-sm overflow-hidden border-4 border-gray-800'; // reset
-            if(currentPieceTheme === 'neon') ui.boardDiv.classList.add('theme-neon');
-            if(currentPieceTheme === 'retro') ui.boardDiv.classList.add('theme-retro');
+            ui.boardDiv.className = 'w-full shadow-2xl rounded-lg overflow-hidden border-4 border-gray-800';
+            if (currentPieceTheme === 'neon') ui.boardDiv.classList.add('theme-neon');
+            if (currentPieceTheme === 'retro') ui.boardDiv.classList.add('theme-retro');
+            if (currentPieceTheme === 'gold') ui.boardDiv.classList.add('theme-gold');
         }
 
-        // Firebase Auth Init (Safe Fallback)
+        function enableOfflineModeUI() {
+            isOnlineAvailable = false;
+            ui.authStatus.classList.add('hidden');
+            ui.playerId.textContent = 'Jucător Local';
+            ui.btnPlayOnline.classList.replace('btn-green', 'bg-gray-700');
+            ui.btnPlayOnline.classList.add('opacity-60');
+            ui.btnPlayOnline.querySelector('span').textContent = 'Online (Necesită Server)';
+        }
+
+        // --- INIȚIALIZARE AUTENTIFICARE ---
         async function initAuth() {
+            if (!isOnlineAvailable) {
+                enableOfflineModeUI();
+                showLobby();
+                initBoard();
+                return;
+            }
+
             try {
-                if (isOnlineAvailable) {
-                    ui.authStatus.textContent = 'Authenticating...';
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
-                    }
-                    user = auth.currentUser;
-                    ui.playerId.textContent = user.uid.substring(0, 10) + '...';
+                ui.authStatus.textContent = 'Se conectează la server...';
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
                 } else {
-                    ui.playerId.textContent = 'Jucător Local';
-                    // Dezactivăm butonul de online pe GitHub pentru a preveni erorile
-                    ui.btnPlayOnline.classList.replace('btn-green', 'bg-gray-700');
-                    ui.btnPlayOnline.classList.add('opacity-50', 'cursor-not-allowed');
-                    ui.btnPlayOnline.querySelector('span').textContent = 'Online (Indisponibil)';
+                    await signInAnonymously(auth);
                 }
-                
+                user = auth.currentUser;
+                ui.playerId.textContent = user.uid.substring(0, 10) + '...';
                 ui.authStatus.classList.add('hidden');
                 showLobby();
                 initBoard();
             } catch (error) {
-                console.error("Auth error:", error);
-                ui.authStatus.textContent = 'Mod Offline Activat.';
-                
-                // Forțăm încărcarea jocului chiar dacă autentificarea eșuează
-                setTimeout(() => {
-                    ui.authStatus.classList.add('hidden');
-                    isOnlineAvailable = false;
-                    ui.btnPlayOnline.classList.replace('btn-green', 'bg-gray-700');
-                    ui.btnPlayOnline.classList.add('opacity-50', 'cursor-not-allowed');
-                    ui.btnPlayOnline.querySelector('span').textContent = 'Online (Indisponibil)';
-                    showLobby();
-                    initBoard();
-                }, 1000);
+                console.error("Eroare autentificare:", error);
+                enableOfflineModeUI();
+                showLobby();
+                initBoard();
             }
         }
 
-        // UI Flow Controls
+        // --- NAVIGARE MENIURI ---
         function hideAllMenus() {
             ui.lobby.classList.add('hidden');
             ui.botSetup.classList.add('hidden');
@@ -334,26 +426,28 @@
             ui.matchmaking.classList.add('hidden');
             ui.gameInfo.classList.add('hidden');
             ui.puzzleInfo.classList.add('hidden');
+            ui.notifBanner.classList.add('hidden');
         }
 
         function showLobby() {
             hideAllMenus();
             ui.lobby.classList.remove('hidden');
-            ui.boardArea.classList.add('opacity-50', 'pointer-events-none');
+            ui.boardArea.classList.add('opacity-75', 'pointer-events-none');
             ui.gameOverModal.classList.add('hidden');
             gameMode = 'online';
-            if(board) board.position('start');
             game.reset();
+            if (board) board.position('start');
         }
 
         function showGame(isPuzzle = false) {
             hideAllMenus();
-            if(isPuzzle) {
+            if (isPuzzle) {
                 ui.puzzleInfo.classList.remove('hidden');
             } else {
                 ui.gameInfo.classList.remove('hidden');
             }
-            ui.boardArea.classList.remove('opacity-50', 'pointer-events-none');
+            ui.boardArea.classList.remove('opacity-75', 'pointer-events-none');
+            if (board) board.resize();
         }
 
         function showGameOver(title, reason) {
@@ -362,15 +456,15 @@
             ui.gameOverModal.classList.remove('hidden');
         }
 
-        // --- GAME MODES SETUP ---
-
-        // 1. Online Logic
+        // --- 1. MOD MULTIPLAYER ONLINE ---
         async function startMatchmaking() {
             if (!isOnlineAvailable) {
-                // Dacă nu e conectat la DB pe GitHub, ignoră click-ul
-                return; 
+                ui.notifBanner.textContent = "Modul Online funcționează doar când site-ul este conectat la o bază de date Firebase. Poți juca oricând cu Robotul sau Puzzle-uri!";
+                ui.notifBanner.classList.remove('hidden');
+                return;
             }
             if (!user) return;
+
             isSearching = true;
             gameMode = 'online';
             hideAllMenus();
@@ -381,9 +475,11 @@
                 const snapshot = await getDocs(gamesRef);
                 let foundGame = null;
                 
-                snapshot.forEach(doc => {
-                    const data = doc.data();
-                    if (data.status === 'waiting' && data.player1 !== user.uid) foundGame = { id: doc.id, ...data };
+                snapshot.forEach(docSnap => {
+                    const data = docSnap.data();
+                    if (data.status === 'waiting' && data.player1 !== user.uid) {
+                        foundGame = { id: docSnap.id, ...data };
+                    }
                 });
 
                 if (!isSearching) return;
@@ -391,31 +487,44 @@
                 if (foundGame) {
                     myColor = 'b';
                     currentGameId = foundGame.id;
-                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), { player2: user.uid, status: 'playing' });
-                    setupGameLobby('b', foundGame.player1);
+                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), {
+                        player2: user.uid,
+                        status: 'playing'
+                    });
+                    setupGameLobby('b', foundGame.player1.substring(0, 10) + '...');
                     listenToGame(currentGameId);
                 } else {
                     myColor = 'w';
-                    const newGame = await addDoc(gamesRef, { player1: user.uid, player2: null, status: 'waiting', fen: 'start', turn: 'w', winner: null, createdAt: new Date().toISOString() });
+                    const newGame = await addDoc(gamesRef, {
+                        player1: user.uid,
+                        player2: null,
+                        status: 'waiting',
+                        fen: 'start',
+                        turn: 'w',
+                        winner: null,
+                        createdAt: new Date().toISOString()
+                    });
                     currentGameId = newGame.id;
-                    setupGameLobby('w', 'Waiting...');
+                    setupGameLobby('w', 'Se așteaptă adversar...');
                     listenToGame(currentGameId);
                 }
             } catch (error) {
-                console.error("Matchmaking error:", error);
+                console.error("Eroare matchmaking:", error);
                 showLobby();
             }
         }
 
-        // 2. Bot Logic
+        // --- 2. MOD ROBOT (AI MINIMAX) ---
         function startBotGame(level) {
             gameMode = 'bot';
             botLevel = level;
-            myColor = 'w'; // Always play white for simplicity against bot
+            myColor = 'w';
             game.reset();
             board.position('start');
-            setupGameLobby('w', `Robot (${level})`);
-            updateStatusUI({status: 'playing'});
+            
+            const levelNames = { easy: 'Ușor', medium: 'Mediu', hard: 'Greu' };
+            setupGameLobby('w', `Robot (${levelNames[level]})`);
+            updateStatusUI({ status: 'playing' });
         }
 
         function makeBotMove() {
@@ -427,7 +536,7 @@
             if (botLevel === 'easy') {
                 move = moves[Math.floor(Math.random() * moves.length)];
             } else {
-                let depth = botLevel === 'hard' ? 3 : 2;
+                const depth = botLevel === 'hard' ? 3 : 2;
                 move = getBestMove(game, depth);
             }
             
@@ -437,20 +546,19 @@
             if (game.game_over()) {
                 handleGameOverLocal();
             } else {
-                updateStatusUI({status: 'playing'});
+                updateStatusUI({ status: 'playing' });
             }
         }
 
-        // Minimax Bot Logic
         function getBestMove(g, depth) {
             const moves = g.moves({ verbose: true });
             let bestValue = g.turn() === 'w' ? -9999 : 9999;
             let bestMove = null;
 
             for (let i = 0; i < moves.length; i++) {
-                let move = moves[i];
+                const move = moves[i];
                 g.move(move.san);
-                let boardValue = minimax(g, depth - 1, -10000, 10000, g.turn() === 'w');
+                const boardValue = minimax(g, depth - 1, -10000, 10000, g.turn() === 'w');
                 g.undo();
                 
                 if (g.turn() === 'w') {
@@ -470,7 +578,7 @@
                 let bestVal = -9999;
                 for (let i = 0; i < moves.length; i++) {
                     g.move(moves[i].san);
-                    bestVal = Math.max(bestVal, minimax(g, depth - 1, alpha, beta, !isMaximizing));
+                    bestVal = Math.max(bestVal, minimax(g, depth - 1, alpha, beta, false));
                     g.undo();
                     alpha = Math.max(alpha, bestVal);
                     if (beta <= alpha) break;
@@ -480,7 +588,7 @@
                 let bestVal = 9999;
                 for (let i = 0; i < moves.length; i++) {
                     g.move(moves[i].san);
-                    bestVal = Math.min(bestVal, minimax(g, depth - 1, alpha, beta, !isMaximizing));
+                    bestVal = Math.min(bestVal, minimax(g, depth - 1, alpha, beta, true));
                     g.undo();
                     beta = Math.min(beta, bestVal);
                     if (beta <= alpha) break;
@@ -495,55 +603,63 @@
             const b = g.board();
             for (let i = 0; i < 8; i++) {
                 for (let j = 0; j < 8; j++) {
-                    let piece = b[i][j];
-                    if (piece) value += (piece.color === 'w' ? pieceValues[piece.type] : -pieceValues[piece.type]);
+                    const piece = b[i][j];
+                    if (piece) {
+                        value += (piece.color === 'w' ? pieceValues[piece.type] : -pieceValues[piece.type]);
+                    }
                 }
             }
             return value;
         }
 
-        // 3. Puzzle Logic
+        // --- 3. MOD PUZZLE ---
         function startPuzzle(index) {
             gameMode = 'puzzle';
             currentPuzzleIndex = index;
             currentPuzzleStep = 0;
-            let pz = puzzles[index];
+            const pz = puzzles[index];
             
             game.load(pz.fen);
+            myColor = game.turn();
+            board.orientation(myColor === 'w' ? 'white' : 'black');
             board.position(pz.fen);
-            myColor = game.turn(); // You play whatever turn it is
             
             ui.puzzleDesc.textContent = pz.description;
+            ui.puzzleDesc.className = 'text-sm font-semibold text-gray-200';
             showGame(true);
         }
 
-        // Common Local Game Over
+        // --- GESTIONARE FINAL JOC & SINCRONIZARE ---
         function handleGameOverLocal() {
             let title = "Joc Terminat";
-            let reason = "Egalitate";
-            if(game.in_checkmate()) {
-                title = game.turn() === myColor ? "Ai Pierdut" : "Ai Câștigat!";
+            let reason = "Remiză";
+            if (game.in_checkmate()) {
+                title = game.turn() === myColor ? "Ai Pierdut!" : "Ai Câștigat!";
                 reason = "Șah Mat";
+            } else if (game.in_stalemate()) {
+                reason = "Pat (Remiză)";
             }
             showGameOver(title, reason);
         }
 
         function cancelSearch() {
             isSearching = false;
-            if (currentGameId && myColor === 'w') {
-                deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId)).catch(e=>console.log(e));
+            if (currentGameId && myColor === 'w' && isOnlineAvailable) {
+                deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId)).catch(() => {});
             }
             cleanupGame();
             showLobby();
         }
 
         async function leaveGame() {
-            if (gameMode === 'online' && currentGameId && user) {
+            if (gameMode === 'online' && currentGameId && user && isOnlineAvailable) {
                 try {
                     await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), {
-                        status: 'finished', winner: myColor === 'w' ? 'b' : 'w', reason: 'Resignation'
+                        status: 'finished',
+                        winner: myColor === 'w' ? 'b' : 'w',
+                        reason: 'Adversarul a abandonat'
                     });
-                } catch(e) { console.error(e); }
+                } catch (e) { console.error(e); }
             }
             cleanupGame();
             showLobby();
@@ -551,35 +667,44 @@
 
         function setupGameLobby(color, opponentIdStr) {
             ui.playerColor.textContent = color === 'w' ? 'Culoare: Alb' : 'Culoare: Negru';
-            ui.playerColor.className = color === 'w' ? 'mt-2 text-xs font-bold inline-block px-2 py-1 rounded bg-gray-200 text-gray-900' : 'mt-2 text-xs font-bold inline-block px-2 py-1 rounded bg-gray-900 text-white border border-gray-600';
+            ui.playerColor.className = color === 'w'
+                ? 'mt-2 text-xs font-bold inline-block px-2.5 py-1 rounded-md bg-gray-200 text-gray-900'
+                : 'mt-2 text-xs font-bold inline-block px-2.5 py-1 rounded-md bg-gray-900 text-white border border-gray-600';
             ui.opponentId.textContent = opponentIdStr;
             board.orientation(color === 'w' ? 'white' : 'black');
             showGame(false);
         }
 
-        // Firebase Sync
         function listenToGame(gameId) {
             const gameRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', gameId);
             if (gameUnsubscribe) gameUnsubscribe();
             
             gameUnsubscribe = onSnapshot(gameRef, (docSnap) => {
-                if (!docSnap.exists()) { showGameOver("Joc Anulat", "Adversarul a ieșit."); return; }
+                if (!docSnap.exists()) {
+                    showGameOver("Joc Anulat", "Adversarul a părăsit partida.");
+                    return;
+                }
                 const data = docSnap.data();
 
                 if (data.status === 'playing') {
                     const oppId = myColor === 'w' ? data.player2 : data.player1;
-                    if(oppId) ui.opponentId.textContent = oppId.substring(0, 10) + '...';
+                    if (oppId) ui.opponentId.textContent = oppId.substring(0, 10) + '...';
                 }
 
                 if (data.fen && data.fen !== game.fen()) {
-                    if (data.fen === 'start') { game.reset(); board.position('start'); } 
-                    else { game.load(data.fen); board.position(game.fen()); }
+                    if (data.fen === 'start') {
+                        game.reset();
+                        board.position('start');
+                    } else {
+                        game.load(data.fen);
+                        board.position(game.fen());
+                    }
                 }
 
                 updateStatusUI(data);
 
                 if (data.status === 'finished') {
-                    let title = data.winner === myColor ? "Ai Câștigat!" : (data.winner === 'draw' ? "Egalitate" : "Ai Pierdut");
+                    const title = data.winner === myColor ? "Ai Câștigat!" : (data.winner === 'draw' ? "Remiză" : "Ai Pierdut");
                     showGameOver(title, data.reason || "Joc Încheiat");
                 }
             }, (error) => console.error(error));
@@ -588,31 +713,29 @@
         function updateStatusUI(data) {
             if (data.status === 'waiting') {
                 ui.turnIndicator.textContent = "Așteptare adversar...";
-                ui.turnIndicator.className = "text-center p-3 rounded-lg font-bold text-lg bg-yellow-600/20 text-yellow-500 border border-yellow-600/50";
+                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-yellow-600/20 text-yellow-400 border border-yellow-600/50";
                 return;
             }
             if (data.status === 'finished') {
                 ui.turnIndicator.textContent = "Joc Terminat";
-                ui.turnIndicator.className = "text-center p-3 rounded-lg font-bold text-lg bg-gray-700 text-gray-300";
+                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-gray-700 text-gray-300";
                 return;
             }
 
             if (game.turn() === myColor) {
                 ui.turnIndicator.textContent = "Rândul Tău";
-                ui.turnIndicator.className = "text-center p-3 rounded-lg font-bold text-lg bg-green-600/20 text-green-500 border border-green-600/50 shadow-[0_0_15px_rgba(34,197,94,0.2)]";
+                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-green-600/20 text-green-400 border border-green-600/50";
             } else {
                 ui.turnIndicator.textContent = "Rândul Adversarului";
-                ui.turnIndicator.className = "text-center p-3 rounded-lg font-bold text-lg bg-gray-700 text-gray-300 border border-gray-600";
+                ui.turnIndicator.className = "text-center p-3 rounded-xl font-bold text-base bg-gray-700 text-gray-300 border border-gray-600";
             }
         }
 
-        // Chessboard.js Handlers
-        function onDragStart (source, piece, position, orientation) {
+        // --- INTERACȚIUNE MUTĂRI PE TABLĂ ---
+        function onDragStart(source, piece) {
             if (game.game_over()) return false;
-            
             if (gameMode === 'online' && !currentGameId) return false;
             
-            // Only your color can be moved
             if ((game.turn() === 'w' && piece.search(/^b/) !== -1) ||
                 (game.turn() === 'b' && piece.search(/^w/) !== -1) ||
                 (game.turn() !== myColor)) {
@@ -620,88 +743,102 @@
             }
         }
 
-        function onDrop (source, target) {
-            if(gameMode === 'puzzle') {
-                let pz = puzzles[currentPuzzleIndex];
-                let expectedMove = pz.sequence[currentPuzzleStep];
+        function onDrop(source, target) {
+            // Logica pentru Puzzle
+            if (gameMode === 'puzzle') {
+                const pz = puzzles[currentPuzzleIndex];
+                const expectedMove = pz.sequence[currentPuzzleStep];
                 
-                let move = game.move({from: source, to: target, promotion: 'q'});
-                if (move === null) return 'snapback'; // legal check
+                const move = game.move({ from: source, to: target, promotion: 'q' });
+                if (move === null) return 'snapback';
 
-                if(move.from === expectedMove.from && move.to === expectedMove.to) {
+                if (move.from === expectedMove.from && move.to === expectedMove.to) {
                     currentPuzzleStep++;
-                    if(currentPuzzleStep >= pz.sequence.length) {
-                        setTimeout(() => showGameOver("Puzzle Rezolvat!", "Felicitări!"), 300);
+                    if (currentPuzzleStep >= pz.sequence.length) {
+                        setTimeout(() => showGameOver("Puzzle Rezolvat!", "Excelent! Ai găsit soluția corectă."), 300);
                     } else {
-                        // Make bot's puzzle response
                         setTimeout(() => {
-                            let respMove = pz.sequence[currentPuzzleStep];
-                            game.move({from: respMove.from, to: respMove.to, promotion: 'q'});
+                            const respMove = pz.sequence[currentPuzzleStep];
+                            game.move({ from: respMove.from, to: respMove.to, promotion: 'q' });
                             board.position(game.fen());
                             currentPuzzleStep++;
-                            if(currentPuzzleStep >= pz.sequence.length) {
-                                setTimeout(() => showGameOver("Puzzle Rezolvat!", "Felicitări!"), 300);
+                            if (currentPuzzleStep >= pz.sequence.length) {
+                                setTimeout(() => showGameOver("Puzzle Rezolvat!", "Excelent! Ai găsit soluția corectă."), 300);
                             }
-                        }, 500);
+                        }, 450);
                     }
                 } else {
-                    // Wrong move for puzzle
                     game.undo();
-                    ui.puzzleDesc.textContent = "Mutare greșită, mai încearcă!";
-                    ui.puzzleDesc.classList.replace('text-purple-400', 'text-red-500');
+                    ui.puzzleDesc.textContent = "Mutare greșită! Mai încearcă.";
+                    ui.puzzleDesc.className = 'text-sm font-bold text-red-400';
                     setTimeout(() => {
                         ui.puzzleDesc.textContent = pz.description;
-                        ui.puzzleDesc.classList.replace('text-red-500', 'text-purple-400');
+                        ui.puzzleDesc.className = 'text-sm font-semibold text-gray-200';
                     }, 1500);
                     return 'snapback';
                 }
                 return;
             }
 
-            // Normal game (Online / Bot)
-            let move = game.move({ from: source, to: target, promotion: 'q' });
+            // Logica pentru Online / Robot
+            const move = game.move({ from: source, to: target, promotion: 'q' });
             if (move === null) return 'snapback';
 
             if (gameMode === 'online') {
                 syncMoveToFirebase();
             } else if (gameMode === 'bot') {
-                updateStatusUI({status: 'playing'});
-                if(game.game_over()) {
+                updateStatusUI({ status: 'playing' });
+                if (game.game_over()) {
                     handleGameOverLocal();
                 } else {
-                    setTimeout(makeBotMove, 250); // slight delay for bot move
+                    setTimeout(makeBotMove, 250);
                 }
             }
         }
 
-        function onSnapEnd () { board.position(game.fen()); }
+        function onSnapEnd() {
+            board.position(game.fen());
+        }
 
         async function syncMoveToFirebase() {
-            if(!currentGameId || !user) return;
+            if (!currentGameId || !user || !isOnlineAvailable) return;
             const fen = game.fen();
             let status = 'playing', winner = null, reason = null;
 
             if (game.game_over()) {
                 status = 'finished';
-                if (game.in_checkmate()) { winner = myColor; reason = 'Checkmate'; } 
-                else { winner = 'draw'; reason = 'Draw'; }
+                if (game.in_checkmate()) {
+                    winner = myColor;
+                    reason = 'Șah Mat';
+                } else {
+                    winner = 'draw';
+                    reason = 'Remiză';
+                }
             }
 
             try {
                 await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), {
-                    fen: fen, turn: game.turn(), status: status, winner: winner, reason: reason, lastUpdated: new Date().toISOString()
+                    fen: fen,
+                    turn: game.turn(),
+                    status: status,
+                    winner: winner,
+                    reason: reason,
+                    lastUpdated: new Date().toISOString()
                 });
-            } catch(e) { console.error("Error syncing move", e); }
+            } catch (e) { console.error("Eroare sincronizare mutare:", e); }
         }
 
         function cleanupGame() {
-            if(gameUnsubscribe) { gameUnsubscribe(); gameUnsubscribe = null; }
+            if (gameUnsubscribe) {
+                gameUnsubscribe();
+                gameUnsubscribe = null;
+            }
             currentGameId = null;
             game.reset();
-            if(board) board.position('start');
+            if (board) board.position('start');
         }
 
-        // Event Listeners (Menu routing)
+        // --- EVENIMENTE BUTOANE ---
         ui.btnPlayOnline.addEventListener('click', startMatchmaking);
         
         ui.btnPlayBot.addEventListener('click', () => {
@@ -717,16 +854,18 @@
         ui.btnCustomize.addEventListener('click', () => {
             hideAllMenus();
             ui.customizeMenu.classList.remove('hidden');
+            // Arată tabla clar în timpul personalizării pentru previzualizare
+            ui.boardArea.classList.remove('opacity-75');
         });
 
         ui.btnBacks.forEach(btn => btn.addEventListener('click', showLobby));
 
         ui.botBtns.forEach(btn => btn.addEventListener('click', (e) => {
-            startBotGame(e.target.dataset.level);
+            startBotGame(e.currentTarget.dataset.level);
         }));
 
         ui.puzzleBtns.forEach(btn => btn.addEventListener('click', (e) => {
-            startPuzzle(parseInt(e.target.dataset.index));
+            startPuzzle(parseInt(e.currentTarget.dataset.index, 10));
         }));
 
         ui.boardThemeSelect.addEventListener('change', (e) => {
@@ -736,7 +875,7 @@
 
         ui.pieceThemeSelect.addEventListener('change', (e) => {
             currentPieceTheme = e.target.value;
-            initBoard(); // reload board for new piece URLs/filters
+            initBoard();
         });
 
         ui.btnCancelSearch.addEventListener('click', cancelSearch);
@@ -746,9 +885,16 @@
             showLobby();
         });
 
-        // Initialize App
-        initAuth();
+        // Siguranță suplimentară la pornire
+        setTimeout(() => {
+            if (!ui.authStatus.classList.contains('hidden')) {
+                enableOfflineModeUI();
+                showLobby();
+                initBoard();
+            }
+        }, 1500);
 
+        initAuth();
     </script>
 </body>
 </html>
