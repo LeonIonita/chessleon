@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess Online</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- jQuery (Required for Chessboard.js) -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    
+    <!-- Chessboard.js CSS and JS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+    
+    <!-- Chess.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+    <style>
+        body { background-color: #312e2b; color: #fff; font-family: 'Inter', sans-serif; }
+        .board-container { max-width: 600px; width: 100%; margin: 0 auto; }
+        .sidebar { background-color: #262421; }
+        .btn-green { background-color: #81b64c; color: white; transition: background-color 0.2s; }
+        .btn-green:hover { background-color: #95c85d; }
+        .status-badge { background-color: #1a1918; padding: 4px 8px; border-radius: 4px; font-size: 0.875rem; color: #a3a3a3; }
+        
+        /* Customizing chessboard to fit dark theme slightly better */
+        .white-1e1d7 { background-color: #ebecd0; }
+        .black-3c85d { background-color: #739552; }
+        
+        .theme-neon .piece-417db { filter: drop-shadow(0 0 5px #0ff) drop-shadow(0 0 10px #0ff) saturate(2); }
+        .theme-retro .piece-417db { filter: sepia(0.8) hue-rotate(-15deg) contrast(1.2); }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- Sidebar / Matchmaking UI -->
+    <div class="sidebar w-full md:w-80 h-auto md:h-full p-6 flex flex-col shadow-lg z-10">
+        <div class="flex items-center space-x-3 mb-8">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-green-500" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v2H7a1 1 0 100 2h2v2a1 1 0 102 0v-2h2a1 1 0 100-2h-2V7z" clip-rule="evenodd" />
+            </svg>
+            <h1 class="text-2xl font-bold tracking-tight text-white">Chess Online</h1>
+        </div>
+
+        <div id="auth-status" class="mb-6 text-sm text-gray-400">Connecting to server...</div>
+
+        <div id="lobby-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
+            <button id="btn-play-online" class="btn-green w-full py-3 rounded-lg font-bold text-lg shadow-md flex items-center justify-center space-x-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+                </svg>
+                <span>Joacă Online</span>
+            </button>
+            <button id="btn-play-bot" class="w-full py-3 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold text-lg shadow-md text-white transition flex items-center justify-center space-x-2">
+                <span>Joacă cu Robotul</span>
+            </button>
+            <button id="btn-puzzles" class="w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-lg font-bold text-lg shadow-md text-white transition flex items-center justify-center space-x-2">
+                <span>Puzzle-uri</span>
+            </button>
+            <button id="btn-customize" class="w-full py-3 bg-blue-700 hover:bg-blue-600 rounded-lg font-bold text-lg shadow-md text-white transition flex items-center justify-center space-x-2">
+                <span>Personalizare</span>
+            </button>
+        </div>
+
+        <!-- Bot Setup UI -->
+        <div id="bot-setup-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
+            <h2 class="text-xl font-bold text-center mb-4">Alege Dificultatea</h2>
+            <button class="bot-level-btn btn-green w-full py-3 rounded-lg font-bold text-lg" data-level="easy">Ușor (Aleatoriu)</button>
+            <button class="bot-level-btn w-full py-3 bg-yellow-600 hover:bg-yellow-500 rounded-lg font-bold text-lg text-white" data-level="medium">Mediu</button>
+            <button class="bot-level-btn w-full py-3 bg-red-600 hover:bg-red-500 rounded-lg font-bold text-lg text-white" data-level="hard">Greu</button>
+            <button class="btn-back w-full py-3 mt-4 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold text-white">Înapoi</button>
+        </div>
+
+        <!-- Puzzle Menu UI -->
+        <div id="puzzle-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
+            <h2 class="text-xl font-bold text-center mb-4">Selectează Puzzle</h2>
+            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-lg font-bold text-white" data-index="0">Mat în 1 (Bază)</button>
+            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-lg font-bold text-white" data-index="1">Mat în 1 (Școlarului)</button>
+            <button class="puzzle-btn w-full py-3 bg-purple-700 hover:bg-purple-600 rounded-lg font-bold text-white" data-index="2">Furculiță Cal</button>
+            <button class="btn-back w-full py-3 mt-4 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold text-white">Înapoi</button>
+        </div>
+
+        <!-- Customize Menu UI -->
+        <div id="customize-ui" class="flex-1 flex flex-col justify-center space-y-4 hidden">
+            <h2 class="text-xl font-bold text-center mb-4">Personalizare Tablă</h2>
+            <div>
+                <label class="block text-sm text-gray-400 mb-1">Culoare Tablă</label>
+                <select id="board-theme-select" class="w-full p-2 bg-gray-800 border border-gray-600 rounded text-white">
+                    <option value="default">Verde Clasic</option>
+                    <option value="wood">Lemn</option>
+                    <option value="midnight">Albastru Midnight</option>
+                    <option value="emerald">Smarald</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm text-gray-400 mb-1">Stil Piese</label>
+                <select id="piece-theme-select" class="w-full p-2 bg-gray-800 border border-gray-600 rounded text-white">
+                    <option value="wikipedia">Standard (Wikipedia)</option>
+                    <option value="alpha">Alpha</option>
+                    <option value="neon">Filtru Neon</option>
+                    <option value="retro">Filtru Retro</option>
+                </select>
+            </div>
+            <button class="btn-back w-full py-3 mt-4 bg-gray-700 hover:bg-gray-600 rounded-lg font-bold text-white">Înapoi</button>
+        </div>
+
+        <!-- Matchmaking UI -->
+        <div id="matchmaking-ui" class="flex-1 flex flex-col justify-center items-center space-y-4 hidden">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-green-500 mb-4"></div>
+            <h2 class="text-xl font-semibold">Căutare Adversar...</h2>
+            <p class="text-gray-400 text-center">Te rugăm să aștepți până găsim un meci.</p>
+            <button id="btn-cancel-search" class="mt-6 px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm text-gray-300 transition">Anulează</button>
+        </div>
+
+        <!-- Puzzle Info UI -->
+        <div id="puzzle-info" class="flex-1 flex flex-col hidden space-y-6 justify-center">
+            <div class="bg-gray-800 p-4 rounded-lg text-center">
+                <h3 class="text-lg font-bold text-purple-400 mb-2">Mod Puzzle</h3>
+                <p id="puzzle-desc" class="text-sm font-semibold text-gray-300">Găsește cea mai bună mutare.</p>
+            </div>
+            <button class="btn-back w-full py-3 bg-red-600 hover:bg-red-700 rounded-lg font-bold text-white transition mt-auto">Renunță / Înapoi</button>
+        </div>
+
+        <div id="game-info-ui" class="flex-1 flex flex-col hidden space-y-6">
+            <div class="bg-gray-800 p-4 rounded-lg">
+                <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Adversar</div>
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // State variables
+        let user = null;
+        let game = new window.Chess();
+        let board = null;
+        let myColor = 'w';
+        let currentGameId = null;
+        let gameUnsubscribe = null;
+        let isSearching = false;
+
+        // New state variables for Bot, Puzzle and Customization
+        let gameMode = 'online'; // 'online', 'bot', 'puzzle'
+        let botLevel = 'easy';
+        let currentPuzzleIndex = 0;
+        let currentPuzzleStep = 0;
+        
+        const puzzles = [
+            { fen: '8/8/8/8/8/5K2/7R/5k2 w - - 0 1', sequence: [{from:'h2', to:'h1'}], description: 'Mate in 1' },
+            { fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4', sequence: [{from:'f3', to:'f7'}], description: 'Mate in 1 (Scholar)' },
+            { fen: 'r1b1k2r/pppp1ppp/8/4P3/1Q2n3/8/PPP2PPP/RNB1KB1R b KQkq - 0 8', sequence: [{from:'e4', to:'f2'}, {from:'e1', to:'d1'}, {from:'f2', to:'d1'}], description: 'Furculiță Cal (Mută Negrul)' }
+        ];
+
+        let boardThemes = {
+            default: { light: '#ebecd0', dark: '#739552' },
+            wood: { light: '#f0d9b5', dark: '#b58863' },
+            midnight: { light: '#c0cdd9', dark: '#4f728c' },
+            emerald: { light: '#e8f3e8', dark: '#2d6a4f' }
+        };
+        let currentBoardTheme = 'default';
+        let currentPieceTheme = 'wikipedia';
+
+        // UI Elements
+        const ui = {
+            authStatus: document.getElementById('auth-status'),
+            lobby: document.getElementById('lobby-ui'),
+            botSetup: document.getElementById('bot-setup-ui'),
+            puzzleMenu: document.getElementById('puzzle-ui'),
+            customizeMenu: document.getElementById('customize-ui'),
+            matchmaking: document.getElementById('matchmaking-ui'),
+            gameInfo: document.getElementById('game-info-ui'),
+            
+            btnPlayOnline: document.getElementById('btn-play-online'),
+            btnPlayBot: document.getElementById('btn-play-bot'),
+            btnPuzzles: document.getElementById('btn-puzzles'),
+            btnCustomize: document.getElementById('btn-customize'),
+            btnBacks: document.querySelectorAll('.btn-back'),
+            botBtns: document.querySelectorAll('.bot-level-btn'),
+            puzzleBtns: document.querySelectorAll('.puzzle-btn'),
+            boardThemeSelect: document.getElementById('board-theme-select'),
+            pieceThemeSelect: document.getElementById('piece-theme-select'),
+            
+            btnCancelSearch: document.getElementById('btn-cancel-search'),
+            btnLeaveGame: document.getElementById('btn-leave-game'),
+            turnIndicator: document.getElementById('turn-indicator'),
+            opponentId: document.getElementById('opponent-id'),
+            playerId: document.getElementById('player-id'),
+            playerColor: document.getElementById('player-color'),
+            boardArea: document.getElementById('board-area'),
+            boardDiv: document.getElementById('board'),
+            gameOverModal: document.getElementById('game-over-modal'),
+            gameOverTitle: document.getElementById('game-over-title'),
+            gameOverReason: document.getElementById('game-over-reason'),
+            btnBackLobby: document.getElementById('btn-back-lobby'),
+            
+            puzzleInfo: document.getElementById('puzzle-info'),
+            puzzleDesc: document.getElementById('puzzle-desc')
+        };
+
+        // Initialize Chessboard
+        function initBoard() {
+            let pieceUrl = `https://chessboardjs.com/img/chesspieces/${currentPieceTheme === 'neon' || currentPieceTheme === 'retro' ? 'wikipedia' : currentPieceTheme}/{piece}.png`;
+            
+            const config = {
+                draggable: true,
+                position: 'start',
+                onDragStart: onDragStart,
+                onDrop: onDrop,
+                onSnapEnd: onSnapEnd,
+                pieceTheme: pieceUrl
+            };
+            
+            if(board) board.destroy();
+            board = Chessboard('board', config);
+            $(window).resize(board.resize);
+            
+            applyCustomizations();
+        }
+
+        function applyCustomizations() {
+            const root = document.documentElement;
+            root.style.setProperty('--light-sq', boardThemes[currentBoardTheme].light);
+            root.style.setProperty('--dark-sq', boardThemes[currentBoardTheme].dark);
+            
+            ui.boardDiv.className = 'w-full shadow-2xl rounded-sm overflow-hidden border-4 border-gray-800'; // reset
+            if(currentPieceTheme === 'neon') ui.boardDiv.classList.add('theme-neon');
+            if(currentPieceTheme === 'retro') ui.boardDiv.classList.add('theme-retro');
+        }
+
+        // Firebase Auth Init
+        async function initAuth() {
+            try {
+                ui.authStatus.textContent = 'Authenticating...';
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                user = auth.currentUser;
+                ui.authStatus.classList.add('hidden');
+                ui.playerId.textContent = user.uid.substring(0, 10) + '...';
+                showLobby();
+                initBoard();
+            } catch (error) {
+                console.error("Auth error:", error);
+                ui.authStatus.textContent = 'Authentication failed. Please refresh.';
+                ui.authStatus.classList.add('text-red-500');
+            }
+        }
+
+        // UI Flow Controls
+        function hideAllMenus() {
+            ui.lobby.classList.add('hidden');
+            ui.botSetup.classList.add('hidden');
+            ui.puzzleMenu.classList.add('hidden');
+            ui.customizeMenu.classList.add('hidden');
+            ui.matchmaking.classList.add('hidden');
+            ui.gameInfo.classList.add('hidden');
+            ui.puzzleInfo.classList.add('hidden');
+        }
+
+        function showLobby() {
+            hideAllMenus();
+            ui.lobby.classList.remove('hidden');
+            ui.boardArea.classList.add('opacity-50', 'pointer-events-none');
+            ui.gameOverModal.classList.add('hidden');
+            gameMode = 'online';
+            if(board) board.position('start');
+            game.reset();
+        }
+
+        function showGame(isPuzzle = false) {
+            hideAllMenus();
+            if(isPuzzle) {
+                ui.puzzleInfo.classList.remove('hidden');
+            } else {
+                ui.gameInfo.classList.remove('hidden');
+            }
+            ui.boardArea.classList.remove('opacity-50', 'pointer-events-none');
+        }
+
+        function showGameOver(title, reason) {
+            ui.gameOverTitle.textContent = title;
+            ui.gameOverReason.textContent = reason;
+            ui.gameOverModal.classList.remove('hidden');
+        }
+
+        // --- GAME MODES SETUP ---
+
+        // 1. Online Logic
+        async function startMatchmaking() {
+            if (!user) return;
+            isSearching = true;
+            gameMode = 'online';
+            hideAllMenus();
+            ui.matchmaking.classList.remove('hidden');
+
+            try {
+                const gamesRef = collection(db, 'artifacts', appId, 'public', 'data', 'chess_games');
+                const snapshot = await getDocs(gamesRef);
+                let foundGame = null;
+                
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    if (data.status === 'waiting' && data.player1 !== user.uid) foundGame = { id: doc.id, ...data };
+                });
+
+                if (!isSearching) return;
+
+                if (foundGame) {
+                    myColor = 'b';
+                    currentGameId = foundGame.id;
+                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), { player2: user.uid, status: 'playing' });
+                    setupGameLobby('b', foundGame.player1);
+                    listenToGame(currentGameId);
+                } else {
+                    myColor = 'w';
+                    const newGame = await addDoc(gamesRef, { player1: user.uid, player2: null, status: 'waiting', fen: 'start', turn: 'w', winner: null, createdAt: new Date().toISOString() });
+                    currentGameId = newGame.id;
+                    setupGameLobby('w', 'Waiting...');
+                    listenToGame(currentGameId);
+                }
+            } catch (error) {
+                console.error("Matchmaking error:", error);
+                showLobby();
+            }
+        }
+
+        // 2. Bot Logic
+        function startBotGame(level) {
+            gameMode = 'bot';
+            botLevel = level;
+            myColor = 'w'; // Always play white for simplicity against bot
+            game.reset();
+            board.position('start');
+            setupGameLobby('w', `Robot (${level})`);
+            updateStatusUI({status: 'playing'});
+        }
+
+        function makeBotMove() {
+            if (game.game_over()) return;
+            const moves = game.moves({ verbose: true });
+            if (moves.length === 0) return;
+
+            let move;
+            if (botLevel === 'easy') {
+                move = moves[Math.floor(Math.random() * moves.length)];
+            } else {
+                let depth = botLevel === 'hard' ? 3 : 2;
+                move = getBestMove(game, depth);
+            }
+            
+            game.move(move.san);
+            board.position(game.fen());
+            
+            if (game.game_over()) {
+                handleGameOverLocal();
+            } else {
+                updateStatusUI({status: 'playing'});
+            }
+        }
+
+        // Minimax Bot Logic
+        function getBestMove(g, depth) {
+            const moves = g.moves({ verbose: true });
+            let bestValue = g.turn() === 'w' ? -9999 : 9999;
+            let bestMove = null;
+
+            for (let i = 0; i < moves.length; i++) {
+                let move = moves[i];
+                g.move(move.san);
+                let boardValue = minimax(g, depth - 1, -10000, 10000, g.turn() === 'w');
+                g.undo();
+                
+                if (g.turn() === 'w') {
+                    if (boardValue > bestValue) { bestValue = boardValue; bestMove = move; }
+                } else {
+                    if (boardValue < bestValue) { bestValue = boardValue; bestMove = move; }
+                }
+            }
+            return bestMove || moves[0];
+        }
+
+        function minimax(g, depth, alpha, beta, isMaximizing) {
+            if (depth === 0 || g.game_over()) return evaluateBoard(g);
+            const moves = g.moves({ verbose: true });
+            
+            if (isMaximizing) {
+                let bestVal = -9999;
+                for (let i = 0; i < moves.length; i++) {
+                    g.move(moves[i].san);
+                    bestVal = Math.max(bestVal, minimax(g, depth - 1, alpha, beta, !isMaximizing));
+                    g.undo();
+                    alpha = Math.max(alpha, bestVal);
+                    if (beta <= alpha) break;
+                }
+                return bestVal;
+            } else {
+                let bestVal = 9999;
+                for (let i = 0; i < moves.length; i++) {
+                    g.move(moves[i].san);
+                    bestVal = Math.min(bestVal, minimax(g, depth - 1, alpha, beta, !isMaximizing));
+                    g.undo();
+                    beta = Math.min(beta, bestVal);
+                    if (beta <= alpha) break;
+                }
+                return bestVal;
+            }
+        }
+
+        function evaluateBoard(g) {
+            const pieceValues = { p: 10, n: 30, b: 30, r: 50, q: 90, k: 900 };
+            let value = 0;
+            const b = g.board();
+            for (let i = 0; i < 8; i++) {
+                for (let j = 0; j < 8; j++) {
+                    let piece = b[i][j];
+                    if (piece) value += (piece.color === 'w' ? pieceValues[piece.type] : -pieceValues[piece.type]);
+                }
+            }
+            return value;
+        }
+
+        // 3. Puzzle Logic
+        function startPuzzle(index) {
+            gameMode = 'puzzle';
+            currentPuzzleIndex = index;
+            currentPuzzleStep = 0;
+            let pz = puzzles[index];
+            
+            game.load(pz.fen);
+            board.position(pz.fen);
+            myColor = game.turn(); // You play whatever turn it is
+            
+            ui.puzzleDesc.textContent = pz.description;
+            showGame(true);
+        }
+
+        // Common Local Game Over
+        function handleGameOverLocal() {
+            let title = "Joc Terminat";
+            let reason = "Egalitate";
+            if(game.in_checkmate()) {
+                title = game.turn() === myColor ? "Ai Pierdut" : "Ai Câștigat!";
+                reason = "Șah Mat";
+            }
+            showGameOver(title, reason);
+        }
+
+        function cancelSearch() {
+            isSearching = false;
+            if (currentGameId && myColor === 'w') {
+                deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId)).catch(e=>console.log(e));
+            }
+            cleanupGame();
+            showLobby();
+        }
+
+        async function leaveGame() {
+            if (gameMode === 'online' && currentGameId && user) {
+                try {
+                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), {
+                        status: 'finished', winner: myColor === 'w' ? 'b' : 'w', reason: 'Resignation'
+                    });
+                } catch(e) { console.error(e); }
+            }
+            cleanupGame();
+            showLobby();
+        }
+
+        function setupGameLobby(color, opponentIdStr) {
+            ui.playerColor.textContent = color === 'w' ? 'Culoare: Alb' : 'Culoare: Negru';
+            ui.playerColor.className = color === 'w' ? 'mt-2 text-xs font-bold inline-block px-2 py-1 rounded bg-gray-200 text-gray-900' : 'mt-2 text-xs font-bold inline-block px-2 py-1 rounded bg-gray-900 text-white border border-gray-600';
+            ui.opponentId.textContent = opponentIdStr;
+            board.orientation(color === 'w' ? 'white' : 'black');
+            showGame(false);
+        }
+
+        // Firebase Sync
+        function listenToGame(gameId) {
+            const gameRef = doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', gameId);
+            if (gameUnsubscribe) gameUnsubscribe();
+            
+            gameUnsubscribe = onSnapshot(gameRef, (docSnap) => {
+                if (!docSnap.exists()) { showGameOver("Joc Anulat", "Adversarul a ieșit."); return; }
+                const data = docSnap.data();
+
+                if (data.status === 'playing') {
+                    const oppId = myColor === 'w' ? data.player2 : data.player1;
+                    if(oppId) ui.opponentId.textContent = oppId.substring(0, 10) + '...';
+                }
+
+                if (data.fen && data.fen !== game.fen()) {
+                    if (data.fen === 'start') { game.reset(); board.position('start'); } 
+                    else { game.load(data.fen); board.position(game.fen()); }
+                }
+
+                updateStatusUI(data);
+
+                if (data.status === 'finished') {
+                    let title = data.winner === myColor ? "Ai Câștigat!" : (data.winner === 'draw' ? "Egalitate" : "Ai Pierdut");
+                    showGameOver(title, data.reason || "Joc Încheiat");
+                }
+            }, (error) => console.error(error));
+        }
+
+        function updateStatusUI(data) {
+            if (data.status === 'waiting') {
+                ui.turnIndicator.textContent = "Așteptare adversar...";
+                ui.turnIndicator.className = "text-center p-3 rounded-lg font-bold text-lg bg-yellow-600/20 text-yellow-500 border border-yellow-600/50";
+                return;
+            }
+            if (data.status === 'finished') {
+                ui.turnIndicator.textContent = "Joc Terminat";
+                ui.turnIndicator.className = "text-center p-3 rounded-lg font-bold text-lg bg-gray-700 text-gray-300";
+                return;
+            }
+
+            if (game.turn() === myColor) {
+                ui.turnIndicator.textContent = "Rândul Tău";
+                ui.turnIndicator.className = "text-center p-3 rounded-lg font-bold text-lg bg-green-600/20 text-green-500 border border-green-600/50 shadow-[0_0_15px_rgba(34,197,94,0.2)]";
+            } else {
+                ui.turnIndicator.textContent = "Rândul Adversarului";
+                ui.turnIndicator.className = "text-center p-3 rounded-lg font-bold text-lg bg-gray-700 text-gray-300 border border-gray-600";
+            }
+        }
+
+        // Chessboard.js Handlers
+        function onDragStart (source, piece, position, orientation) {
+            if (game.game_over()) return false;
+            
+            if (gameMode === 'online' && !currentGameId) return false;
+            
+            // Only your color can be moved
+            if ((game.turn() === 'w' && piece.search(/^b/) !== -1) ||
+                (game.turn() === 'b' && piece.search(/^w/) !== -1) ||
+                (game.turn() !== myColor)) {
+                return false;
+            }
+        }
+
+        function onDrop (source, target) {
+            if(gameMode === 'puzzle') {
+                let pz = puzzles[currentPuzzleIndex];
+                let expectedMove = pz.sequence[currentPuzzleStep];
+                
+                let move = game.move({from: source, to: target, promotion: 'q'});
+                if (move === null) return 'snapback'; // legal check
+
+                if(move.from === expectedMove.from && move.to === expectedMove.to) {
+                    currentPuzzleStep++;
+                    if(currentPuzzleStep >= pz.sequence.length) {
+                        setTimeout(() => showGameOver("Puzzle Rezolvat!", "Felicitări!"), 300);
+                    } else {
+                        // Make bot's puzzle response
+                        setTimeout(() => {
+                            let respMove = pz.sequence[currentPuzzleStep];
+                            game.move({from: respMove.from, to: respMove.to, promotion: 'q'});
+                            board.position(game.fen());
+                            currentPuzzleStep++;
+                            if(currentPuzzleStep >= pz.sequence.length) {
+                                setTimeout(() => showGameOver("Puzzle Rezolvat!", "Felicitări!"), 300);
+                            }
+                        }, 500);
+                    }
+                } else {
+                    // Wrong move for puzzle
+                    game.undo();
+                    ui.puzzleDesc.textContent = "Mutare greșită, mai încearcă!";
+                    ui.puzzleDesc.classList.replace('text-purple-400', 'text-red-500');
+                    setTimeout(() => {
+                        ui.puzzleDesc.textContent = pz.description;
+                        ui.puzzleDesc.classList.replace('text-red-500', 'text-purple-400');
+                    }, 1500);
+                    return 'snapback';
+                }
+                return;
+            }
+
+            // Normal game (Online / Bot)
+            let move = game.move({ from: source, to: target, promotion: 'q' });
+            if (move === null) return 'snapback';
+
+            if (gameMode === 'online') {
+                syncMoveToFirebase();
+            } else if (gameMode === 'bot') {
+                updateStatusUI({status: 'playing'});
+                if(game.game_over()) {
+                    handleGameOverLocal();
+                } else {
+                    setTimeout(makeBotMove, 250); // slight delay for bot move
+                }
+            }
+        }
+
+        function onSnapEnd () { board.position(game.fen()); }
+
+        async function syncMoveToFirebase() {
+            if(!currentGameId || !user) return;
+            const fen = game.fen();
+            let status = 'playing', winner = null, reason = null;
+
+            if (game.game_over()) {
+                status = 'finished';
+                if (game.in_checkmate()) { winner = myColor; reason = 'Checkmate'; } 
+                else { winner = 'draw'; reason = 'Draw'; }
+            }
+
+            try {
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chess_games', currentGameId), {
+                    fen: fen, turn: game.turn(), status: status, winner: winner, reason: reason, lastUpdated: new Date().toISOString()
+                });
+            } catch(e) { console.error("Error syncing move", e); }
+        }
+
+        function cleanupGame() {
+            if(gameUnsubscribe) { gameUnsubscribe(); gameUnsubscribe = null; }
+            currentGameId = null;
+            game.reset();
+            if(board) board.position('start');
+        }
+
+        // Event Listeners (Menu routing)
+        ui.btnPlayOnline.addEventListener('click', startMatchmaking);
+        
+        ui.btnPlayBot.addEventListener('click', () => {
+            hideAllMenus();
+            ui.botSetup.classList.remove('hidden');
+        });
+        
+        ui.btnPuzzles.addEventListener('click', () => {
+            hideAllMenus();
+            ui.puzzleMenu.classList.remove('hidden');
+        });
+        
+        ui.btnCustomize.addEventListener('click', () => {
+            hideAllMenus();
+            ui.customizeMenu.classList.remove('hidden');
+        });
+
+        ui.btnBacks.forEach(btn => btn.addEventListener('click', showLobby));
+
+        ui.botBtns.forEach(btn => btn.addEventListener('click', (e) => {
+            startBotGame(e.target.dataset.level);
+        }));
+
+        ui.puzzleBtns.forEach(btn => btn.addEventListener('click', (e) => {
+            startPuzzle(parseInt(e.target.dataset.index));
+        }));
+
+        ui.boardThemeSelect.addEventListener('change', (e) => {
+            currentBoardTheme = e.target.value;
+            applyCustomizations();
+        });
+
+        ui.pieceThemeSelect.addEventListener('change', (e) => {
+            currentPieceTheme = e.target.value;
+            initBoard(); // reload board for new piece URLs/filters
+        });
+
+        ui.btnCancelSearch.addEventListener('click', cancelSearch);
+        ui.btnLeaveGame.addEventListener('click', leaveGame);
+        ui.btnBackLobby.addEventListener('click', () => {
+            cleanupGame();
+            showLobby();
+        });
+
+        // Initialize App
+        initAuth();
+
+    </script>
+</body>
+</html>
