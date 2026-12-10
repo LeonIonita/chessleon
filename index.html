@@ -127,10 +127,66 @@
         <div id="game-info-ui" class="flex-1 flex flex-col hidden space-y-6">
             <div class="bg-gray-800 p-4 rounded-lg">
                 <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Adversar</div>
+                <div id="opponent-id" class="font-bold text-lg text-white">Se așteaptă...</div>
+            </div>
 
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-        const auth = getAuth(app);
+            <div id="turn-indicator" class="text-center p-3 rounded-lg font-bold text-lg bg-gray-700 text-gray-300">
+                Așteptare
+            </div>
+
+            <div class="bg-gray-800 p-4 rounded-lg">
+                <div class="text-xs text-gray-400 uppercase font-semibold mb-1">Tu</div>
+                <div id="player-id" class="font-bold text-lg text-white">Jucător</div>
+                <div id="player-color" class="mt-2 text-xs font-bold inline-block px-2 py-1 rounded bg-gray-700 text-white">Culoare: -</div>
+            </div>
+
+            <button id="btn-leave-game" class="w-full py-3 bg-red-600 hover:bg-red-700 rounded-lg font-bold text-white transition mt-auto shadow-lg">Renunță la Meci</button>
+        </div>
+
+    </div>
+
+    <!-- Right Side / Board UI -->
+    <div class="flex-1 flex flex-col h-full overflow-y-auto bg-[#312e2b] items-center justify-center p-4">
+        
+        <div id="board-area" class="board-container relative opacity-50 pointer-events-none transition-opacity duration-300">
+            <!-- Game Over Modal Overlay -->
+            <div id="game-over-modal" class="absolute inset-0 bg-black/80 z-20 flex flex-col items-center justify-center rounded-sm hidden backdrop-blur-sm">
+                <h2 id="game-over-title" class="text-4xl font-bold text-white mb-2 drop-shadow-md">Ai Câștigat!</h2>
+                <p id="game-over-reason" class="text-xl text-gray-300 mb-8">Șah Mat</p>
+                <button id="btn-back-lobby" class="btn-green px-8 py-3 rounded-lg font-bold text-xl shadow-lg">Înapoi la Meniu</button>
+            </div>
+
+            <!-- The Chessboard -->
+            <div id="board" class="w-full shadow-2xl rounded-sm overflow-hidden border-4 border-gray-800"></div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDocs, updateDoc, addDoc, onSnapshot, collection, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- SAFE INITIALIZATION ---
+        let app, db, auth;
+        let isOnlineAvailable = false;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'github-pages-chess';
+
+        try {
+            // Verificăm dacă baza de date există (pe platforma de dezvoltare)
+            if (typeof __firebase_config !== 'undefined') {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                isOnlineAvailable = true;
+            } else {
+                throw new Error("Fără configurare Firebase pe GitHub.");
+            }
+        } catch (e) {
+            console.warn("Modul Online este dezactivat pe GitHub. Funcționează modurile locale.");
+            isOnlineAvailable = false;
+        }
 
         // State variables
         let user = null;
@@ -229,24 +285,43 @@
             if(currentPieceTheme === 'retro') ui.boardDiv.classList.add('theme-retro');
         }
 
-        // Firebase Auth Init
+        // Firebase Auth Init (Safe Fallback)
         async function initAuth() {
             try {
-                ui.authStatus.textContent = 'Authenticating...';
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
+                if (isOnlineAvailable) {
+                    ui.authStatus.textContent = 'Authenticating...';
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    user = auth.currentUser;
+                    ui.playerId.textContent = user.uid.substring(0, 10) + '...';
                 } else {
-                    await signInAnonymously(auth);
+                    ui.playerId.textContent = 'Jucător Local';
+                    // Dezactivăm butonul de online pe GitHub pentru a preveni erorile
+                    ui.btnPlayOnline.classList.replace('btn-green', 'bg-gray-700');
+                    ui.btnPlayOnline.classList.add('opacity-50', 'cursor-not-allowed');
+                    ui.btnPlayOnline.querySelector('span').textContent = 'Online (Indisponibil)';
                 }
-                user = auth.currentUser;
+                
                 ui.authStatus.classList.add('hidden');
-                ui.playerId.textContent = user.uid.substring(0, 10) + '...';
                 showLobby();
                 initBoard();
             } catch (error) {
                 console.error("Auth error:", error);
-                ui.authStatus.textContent = 'Authentication failed. Please refresh.';
-                ui.authStatus.classList.add('text-red-500');
+                ui.authStatus.textContent = 'Mod Offline Activat.';
+                
+                // Forțăm încărcarea jocului chiar dacă autentificarea eșuează
+                setTimeout(() => {
+                    ui.authStatus.classList.add('hidden');
+                    isOnlineAvailable = false;
+                    ui.btnPlayOnline.classList.replace('btn-green', 'bg-gray-700');
+                    ui.btnPlayOnline.classList.add('opacity-50', 'cursor-not-allowed');
+                    ui.btnPlayOnline.querySelector('span').textContent = 'Online (Indisponibil)';
+                    showLobby();
+                    initBoard();
+                }, 1000);
             }
         }
 
@@ -291,6 +366,10 @@
 
         // 1. Online Logic
         async function startMatchmaking() {
+            if (!isOnlineAvailable) {
+                // Dacă nu e conectat la DB pe GitHub, ignoră click-ul
+                return; 
+            }
             if (!user) return;
             isSearching = true;
             gameMode = 'online';
